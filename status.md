@@ -1,6 +1,6 @@
 # CORE-CC Repair & Regression Status
 
-Last reconciled: 2026-08-05
+Last reconciled: 2026-12-01
 
 This document tracks the reconstructed reference RTL track for CORE-CC-Bench: available artifacts, retained regression evidence, and reproduction commands. “PASS” means that a retained or reproduced regression completed with no observed driver failures. It is not a formal proof, production sign-off, or independent validation of the software oracle.
 
@@ -17,7 +17,7 @@ This document tracks the reconstructed reference RTL track for CORE-CC-Bench: av
 | Documented matrix rows | **54** |
 | Regression invocations in `run_univ_golden_all.sh` | **56** |
 | Vector executions in those 56 invocations | **206,801** |
-| Retained regression evidence | **PASS logs dated 2026-05-31** |
+| Retained regression evidence | **PASS logs (56 suites; re-verified 2026-12-01)** |
 | Driver | `testbenches/universal_driver.cpp` |
 | Full regression | `bash testbenches/run_univ_golden_all.sh` |
 
@@ -38,7 +38,7 @@ RAW RTL snapshot  →  Software oracle  →  Metaprogram / Hand Repair  →  CRV
 2. **Software oracle** — GF(2^m) algebra, LFSR/CRC model, and BCH/RS codec implementations in `src/`. These implementations generate expected values but still require independent validation against external known-answer or separately implemented references.
 3. **RTL repair** — Hand-fix simple parametric modules; meta-generate complex decoders (CRC comb, RS PGZ, BCH LUT/FSM).
 4. **CRV vectors** — Walking-one/zero, exhaustive single-error, multi-error bombing in `dataset/`.
-5. **Regression** — Unified C++ driver across configured widths. The driver currently checks decode outputs and flags; it does not independently compare encoder outputs.
+5. **Regression** — Unified C++ driver across configured widths. Verifies decode outputs/flags against JSONL expectations, checks RTL `encode_en` `codeword_out` against clean-vector oracle codewords (with `codeword_in = 0` isolation), and runs unique-payload `encode → decode` round-trips.
 
 ---
 

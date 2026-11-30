@@ -1,8 +1,11 @@
-#include <iostream>
-#include <fstream>
-#include <string>
+#include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <set>
+#include <string>
 
 // Select DUT at compile time (-DTEST_PARITY, -DTEST_REPETITION, etc.)
 #if defined(TEST_HAMMING_SEC)
@@ -191,6 +194,22 @@ static void set_codeword_in(DUT_CLASS* dut, const BitArray& cw, int cw_width) {
 #endif
 }
 
+static BitArray get_codeword_out(DUT_CLASS* dut, int cw_width) {
+    BitArray ba;
+#if CODEWORD_USES_WIDE
+    #if defined(TEST_BCH) && defined(BCH_USE_WRAPPER)
+        (void)cw_width;
+        GET_WIDE_PORT(dut, codeword_out, ba, 255);
+    #else
+        GET_WIDE_PORT(dut, codeword_out, ba, cw_width);
+    #endif
+#else
+    (void)cw_width;
+    ba = from_u64(dut->codeword_out);
+#endif
+    return ba;
+}
+
 #if DATA_WIDTH > 64
     #define SET_DATA_IN_PORT(dut, val) SET_WIDE_PORT(dut, data_in, val, DATA_WIDTH)
     #define GET_DATA_OUT_PORT(dut, val) GET_WIDE_PORT(dut, data_out, val, DATA_WIDTH)
@@ -198,6 +217,76 @@ static void set_codeword_in(DUT_CLASS* dut, const BitArray& cw, int cw_width) {
     #define SET_DATA_IN_PORT(dut, val) (dut)->data_in = to_u64(val)
     #define GET_DATA_OUT_PORT(dut, val) (val) = from_u64((dut)->data_out)
 #endif
+
+static int get_error_corrected(DUT_CLASS* dut) {
+#if defined(TEST_PARITY) || defined(TEST_CRC)
+    (void)dut;
+    return 0;
+#else
+    return dut->error_corrected;
+#endif
+}
+
+struct BitArrayLess {
+    bool operator()(const BitArray& a, const BitArray& b) const {
+        for (int i = MAX_WORDS - 1; i >= 0; i--) {
+            if (a.words[i] != b.words[i]) {
+                return a.words[i] < b.words[i];
+            }
+        }
+        return false;
+    }
+};
+
+static std::string format_bitarray_hex(const BitArray& ba, int bit_width) {
+    int top_word = (bit_width - 1) / 32;
+    while (top_word > 0 && ba.words[top_word] == 0) {
+        top_word--;
+    }
+    std::string out = "0x";
+    const char* hex = "0123456789abcdef";
+    for (int w = top_word; w >= 0; w--) {
+        uint32_t v = ba.words[w];
+        bool started = (w != top_word);
+        for (int shift = 28; shift >= 0; shift -= 4) {
+            uint8_t nib = static_cast<uint8_t>((v >> shift) & 0xfU);
+            if (started || nib != 0 || (w == 0 && shift == 0)) {
+                out.push_back(hex[nib]);
+                started = true;
+            }
+        }
+    }
+    return out;
+}
+
+static bool contains_ci(const std::string& haystack, const std::string& needle) {
+    auto it = std::search(
+        haystack.begin(), haystack.end(),
+        needle.begin(), needle.end(),
+        [](char a, char b) {
+            return std::tolower(static_cast<unsigned char>(a)) ==
+                   std::tolower(static_cast<unsigned char>(b));
+        });
+    return it != haystack.end();
+}
+
+static bool is_poison_or_isolation(const std::string& test_desc) {
+    return contains_ci(test_desc, "poison") ||
+           contains_ci(test_desc, "isolation") ||
+           contains_ci(test_desc, "Case 2");
+}
+
+static bool is_clean_oracle_vector(
+    const std::string& test_desc,
+    const BitArray& data_in,
+    const BitArray& exp_data_out,
+    int exp_detect,
+    int exp_correct) {
+    return (exp_detect == 0) && (exp_correct == 0) &&
+           (data_in == exp_data_out) &&
+           !is_poison_or_isolation(test_desc) &&
+           !contains_ci(test_desc, "Overall-Parity Flip");
+}
 
 #if defined(TEST_BCH) && (DATA_WIDTH == 128)
     #define DECODE_MAX_CYCLES 2500
@@ -219,42 +308,202 @@ static void tick_cycle(DUT_CLASS* dut) {
     dut->eval();
 }
 
+static void reset_dut(DUT_CLASS* dut) {
+    dut->encode_en = 0;
+    dut->decode_en = 0;
+    dut->rst_n = 0;
+    dut->eval();
+    dut->rst_n = 1;
+    dut->eval();
+}
+
+// Wait up to max_cycles for valid_out while asserting *en_port (pulsed or held).
+static bool wait_for_valid(
+    DUT_CLASS* dut,
+    CData& en_port,
+    bool pulse_once,
+    int max_cycles,
+    int* cycles_out) {
+    en_port = 1;
+    if (pulse_once) {
+        tick_cycle(dut);
+        en_port = 0;
+        if (dut->valid_out) {
+            if (cycles_out) *cycles_out = 1;
+            return true;
+        }
+    }
+    const int start_cycle = pulse_once ? 2 : 1;
+    for (int c = start_cycle; c <= max_cycles; c++) {
+        tick_cycle(dut);
+        if (dut->valid_out) {
+            en_port = 0;
+            if (cycles_out) *cycles_out = c;
+            return true;
+        }
+    }
+    en_port = 0;
+    if (cycles_out) *cycles_out = max_cycles;
+    return false;
+}
+
+static bool encode_until_valid(DUT_CLASS* dut, int* cycles_out) {
+    return wait_for_valid(dut, dut->encode_en, true, DECODE_MAX_CYCLES, cycles_out);
+}
+
+static bool decode_until_valid(DUT_CLASS* dut, int* cycles_out) {
 #if defined(TEST_BCH) && \
     (DATA_WIDTH == 32 || DATA_WIDTH == 64 || DATA_WIDTH == 128 || \
      (DATA_WIDTH == 16 && defined(BCH_FSM_DECODER)))
-// FSM decoder: pulse decode_en once, then poll valid_out.
-static bool decode_until_valid(DUT_CLASS* dut, int* cycles_out) {
-    dut->decode_en = 1;
-    tick_cycle(dut);
-    dut->decode_en = 0;
-
-    for (int c = 1; c <= DECODE_MAX_CYCLES; c++) {
-        tick_cycle(dut);
-        if (dut->valid_out) {
-            if (cycles_out) *cycles_out = c;
-            return true;
-        }
-    }
-    if (cycles_out) *cycles_out = DECODE_MAX_CYCLES;
-    return false;
-}
+    // FSM decoder: pulse decode_en once, then poll valid_out.
+    return wait_for_valid(dut, dut->decode_en, true, DECODE_MAX_CYCLES, cycles_out);
 #else
-// Combinational / single-cycle decode: hold decode_en while waiting for valid_out.
-static bool decode_until_valid(DUT_CLASS* dut, int* cycles_out) {
-    dut->decode_en = 1;
-    for (int c = 1; c <= DECODE_MAX_CYCLES; c++) {
-        tick_cycle(dut);
-        if (dut->valid_out) {
-            dut->decode_en = 0;
-            if (cycles_out) *cycles_out = c;
-            return true;
-        }
+    // Combinational / single-cycle decode: hold decode_en while waiting for valid_out.
+    return wait_for_valid(dut, dut->decode_en, false, DECODE_MAX_CYCLES, cycles_out);
+#endif
+}
+
+static bool run_encode_step(
+    DUT_CLASS* dut,
+    const BitArray& data_in,
+    int cw_width,
+    const std::string& test_desc,
+    const char* stage,
+    BitArray* encoded_out,
+    int* timeout_count) {
+    const BitArray zero_cw;
+    reset_dut(dut);
+    SET_DATA_IN_PORT(dut, data_in);
+    set_codeword_in(dut, zero_cw, cw_width);
+
+    int cycles = 0;
+    if (!encode_until_valid(dut, &cycles)) {
+        (*timeout_count)++;
+        std::cout << "FAIL (" << stage << " timeout): " << test_desc << std::endl;
+        std::cout << "  valid_out not asserted within " << DECODE_MAX_CYCLES
+                  << " cycles" << std::endl;
+        return false;
     }
-    dut->decode_en = 0;
-    if (cycles_out) *cycles_out = DECODE_MAX_CYCLES;
+
+    *encoded_out = get_codeword_out(dut, cw_width);
+    const int enc_det = dut->error_detected;
+    const int enc_cor = get_error_corrected(dut);
+    if (enc_det != 0 || enc_cor != 0) {
+        std::cout << "FAIL (" << stage << " flags): " << test_desc << std::endl;
+        std::cout << "  expected det=0 cor=0 during encode, got det="
+                  << enc_det << " cor=" << enc_cor << std::endl;
+        return false;
+    }
+    return true;
+}
+
+static bool run_encode_oracle_check(
+    DUT_CLASS* dut,
+    const BitArray& data_in,
+    const BitArray& expected_cw,
+    int cw_width,
+    const std::string& expected_cw_str,
+    const std::string& test_desc,
+    int* timeout_count) {
+    BitArray actual_cw;
+    if (!run_encode_step(dut, data_in, cw_width, test_desc, "encode", &actual_cw, timeout_count)) {
+        return false;
+    }
+    if (actual_cw != expected_cw) {
+        std::cout << "FAIL (encode mismatch): " << test_desc << std::endl;
+        std::cout << "  expected codeword_out=" << expected_cw_str << std::endl;
+        std::cout << "  actual   codeword_out=" << format_bitarray_hex(actual_cw, cw_width)
+                  << std::endl;
+        return false;
+    }
+    return true;
+}
+
+static bool run_encode_roundtrip_check(
+    DUT_CLASS* dut,
+    const BitArray& data_in,
+    int cw_width,
+    const std::string& data_in_str,
+    const std::string& test_desc,
+    int* timeout_count) {
+    BitArray encoded_cw;
+    if (!run_encode_step(
+            dut, data_in, cw_width, test_desc, "round-trip encode",
+            &encoded_cw, timeout_count)) {
+        return false;
+    }
+
+    const BitArray zero_data;
+    reset_dut(dut);
+    SET_DATA_IN_PORT(dut, zero_data);
+    set_codeword_in(dut, encoded_cw, cw_width);
+
+    int cycles = 0;
+    if (!decode_until_valid(dut, &cycles)) {
+        (*timeout_count)++;
+        std::cout << "FAIL (round-trip decode timeout): " << test_desc << std::endl;
+        std::cout << "  valid_out not asserted within " << DECODE_MAX_CYCLES
+                  << " cycles" << std::endl;
+        return false;
+    }
+
+    BitArray decoded_data;
+    GET_DATA_OUT_PORT(dut, decoded_data);
+    const int det = dut->error_detected;
+    const int cor = get_error_corrected(dut);
+    if (decoded_data != data_in || det != 0 || cor != 0) {
+        std::cout << "FAIL (round-trip mismatch): " << test_desc << std::endl;
+        std::cout << "  expected data_out=" << data_in_str << " det=0 cor=0" << std::endl;
+        std::cout << "  actual   data_out=" << format_bitarray_hex(decoded_data, DATA_WIDTH)
+                  << " det=" << det << " cor=" << cor
+                  << " codeword=" << format_bitarray_hex(encoded_cw, cw_width) << std::endl;
+        return false;
+    }
+    return true;
+}
+
+static bool run_decode_check(
+    DUT_CLASS* dut,
+    const BitArray& data_in,
+    const BitArray& codeword_in,
+    const BitArray& exp_data_out,
+    int cw_width,
+    int exp_detect,
+    int exp_correct,
+    const std::string& exp_data_str,
+    const std::string& test_desc,
+    int* timeout_count) {
+    reset_dut(dut);
+    SET_DATA_IN_PORT(dut, data_in);
+    set_codeword_in(dut, codeword_in, cw_width);
+
+    int decode_cycles = 0;
+    if (!decode_until_valid(dut, &decode_cycles)) {
+        (*timeout_count)++;
+        std::cout << "FAIL (timeout): " << test_desc << std::endl;
+        std::cout << "  valid_out not asserted within " << DECODE_MAX_CYCLES
+                  << " cycles" << std::endl;
+        return false;
+    }
+
+    BitArray actual_data_out;
+    GET_DATA_OUT_PORT(dut, actual_data_out);
+    const int actual_detect = dut->error_detected;
+    const int actual_correct = get_error_corrected(dut);
+
+    if (actual_data_out == exp_data_out &&
+        actual_detect == exp_detect &&
+        actual_correct == exp_correct) {
+        return true;
+    }
+
+    std::cout << "FAIL: " << test_desc << std::endl;
+    std::cout << "  expected data_out=" << exp_data_str
+              << " det=" << exp_detect << " cor=" << exp_correct << std::endl;
+    std::cout << "  actual   data_out=" << format_bitarray_hex(actual_data_out, DATA_WIDTH)
+              << " det=" << actual_detect << " cor=" << actual_correct << std::endl;
     return false;
 }
-#endif
 
 static bool vector_matches_filter(
     const std::string& module_name,
@@ -308,6 +557,10 @@ int main(int argc, char** argv) {
     int fail_count = 0;
     int skipped_count = 0;
     int timeout_count = 0;
+    int encode_oracle_ok = 0;
+    int encode_rt_ok = 0;
+    int encode_fail_count = 0;
+    std::set<BitArray, BitArrayLess> seen_encode_inputs;
 
     while (std::getline(infile, line)) {
         if (line.empty()) continue;
@@ -322,62 +575,48 @@ int main(int argc, char** argv) {
         }
 
         const std::string test_desc = get_json_val(line, "test_case", true);
-        const BitArray data_in = hex_to_bitarray(get_json_val(line, "data_in", true));
-        const BitArray codeword_in = hex_to_bitarray(get_json_val(line, "codeword_in", true));
-        const BitArray exp_data_out = hex_to_bitarray(get_json_val(line, "exp_data_out", true));
+        const std::string data_in_str = get_json_val(line, "data_in", true);
+        const std::string codeword_in_str = get_json_val(line, "codeword_in", true);
+        const std::string exp_data_str = get_json_val(line, "exp_data_out", true);
+        const BitArray data_in = hex_to_bitarray(data_in_str);
+        const BitArray codeword_in = hex_to_bitarray(codeword_in_str);
+        const BitArray exp_data_out = hex_to_bitarray(exp_data_str);
         const int exp_detect = std::stoi(get_json_val(line, "exp_error_detected", false));
         const int exp_correct = std::stoi(get_json_val(line, "exp_error_corrected", false));
 
-        dut->rst_n = 0;
-        dut->eval();
-        dut->rst_n = 1;
-        dut->eval();
-
-        dut->encode_en = 0;
-        SET_DATA_IN_PORT(dut, data_in);
-        set_codeword_in(dut, codeword_in, vector_cw);
-
-        int decode_cycles = 0;
-        const bool result_valid = decode_until_valid(dut, &decode_cycles);
-        if (!result_valid) {
-            timeout_count++;
-            fail_count++;
-            std::cout << "FAIL (timeout): " << test_desc << std::endl;
-            std::cout << "  valid_out not asserted within " << DECODE_MAX_CYCLES
-                      << " cycles" << std::endl;
-            continue;
+        bool vector_ok = true;
+        if (is_clean_oracle_vector(test_desc, data_in, exp_data_out, exp_detect, exp_correct)) {
+            seen_encode_inputs.insert(data_in);
+            if (run_encode_oracle_check(
+                    dut, data_in, codeword_in, vector_cw, codeword_in_str,
+                    test_desc, &timeout_count)) {
+                encode_oracle_ok++;
+            } else {
+                encode_fail_count++;
+                vector_ok = false;
+            }
+        } else if (!is_poison_or_isolation(test_desc) &&
+                   seen_encode_inputs.find(data_in) == seen_encode_inputs.end()) {
+            seen_encode_inputs.insert(data_in);
+            if (run_encode_roundtrip_check(
+                    dut, data_in, vector_cw, data_in_str, test_desc, &timeout_count)) {
+                encode_rt_ok++;
+            } else {
+                encode_fail_count++;
+                vector_ok = false;
+            }
         }
 
-        BitArray actual_data_out;
-        GET_DATA_OUT_PORT(dut, actual_data_out);
-        const int actual_detect = dut->error_detected;
-#if defined(TEST_PARITY) || defined(TEST_CRC)
-        const int actual_correct = 0;
-#else
-        const int actual_correct = dut->error_corrected;
-#endif
+        if (!run_decode_check(
+                dut, data_in, codeword_in, exp_data_out, vector_cw,
+                exp_detect, exp_correct, exp_data_str, test_desc, &timeout_count)) {
+            vector_ok = false;
+        }
 
-        const bool passed = (actual_data_out == exp_data_out) &&
-                            (actual_detect == exp_detect) &&
-                            (actual_correct == exp_correct);
-
-        if (passed) {
+        if (vector_ok) {
             pass_count++;
         } else {
             fail_count++;
-            std::cout << "FAIL: " << test_desc << std::endl;
-            std::cout << "  expected data_out=" << get_json_val(line, "exp_data_out", true)
-                      << " det=" << exp_detect << " cor=" << exp_correct << std::endl;
-            std::cout << "  actual   data_out=0x";
-#if DATA_WIDTH > 64
-            for (int w = (DATA_WIDTH + 31) / 32 - 1; w >= 0; w--) {
-                std::cout << std::hex << actual_data_out.words[w];
-            }
-#else
-            std::cout << std::hex << to_u64(actual_data_out);
-#endif
-            std::cout << std::dec << " det=" << actual_detect
-                      << " cor=" << actual_correct << std::endl;
         }
     }
 
@@ -385,9 +624,12 @@ int main(int argc, char** argv) {
     std::cout << " Results: " << pass_count << " PASS, " << fail_count << " FAIL, "
               << skipped_count << " skipped";
     if (timeout_count > 0) {
-        std::cout << ", " << timeout_count << " decode timeouts";
+        std::cout << ", " << timeout_count << " timeouts";
     }
     std::cout << std::endl;
+    std::cout << " Encode checks: " << encode_oracle_ok << " oracle-matched, "
+              << encode_rt_ok << " round-trip, "
+              << encode_fail_count << " errors" << std::endl;
 
     if (fail_count == 0 && pass_count > 0) {
         std::cout << " RESULT: PASS" << std::endl;
