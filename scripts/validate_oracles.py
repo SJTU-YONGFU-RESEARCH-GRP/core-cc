@@ -1,0 +1,602 @@
+#!/usr/bin/env python3
+"""
+Independent validation of CORE-CC software oracles (Item 2 in status.md).
+
+Validates:
+1. src/rs_codec.py against third-party `reedsolo.RSCodec` and GF(256) root checks.
+2. src/bch_codec.py + src/generate_bch_verilog.py against independent GF(2)[x]
+   minimal-polynomial / polynomial-division algebra and exhaustive/bounded decoders.
+3. dataset/generate_vectors.py classic codecs (Parity, Hamming SEC, SECDED, CRC-8,
+   Repetition) against independent matrix H*c^T=0, GF(2)[x] residue, and distance checks.
+4. All 48 matrix-selected JSONL vector datasets against these independent references.
+
+Usage:
+  /usr/bin/python3 scripts/validate_oracles.py
+  pytest scripts/validate_oracles.py
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import random
+import sys
+import time
+from itertools import combinations
+from pathlib import Path
+from typing import Dict, List, Sequence, Tuple
+
+import reedsolo
+
+ROOT = Path(__file__).resolve().parent.parent
+SRC_DIR = ROOT / "src"
+DATASET_DIR = ROOT / "dataset"
+for p in (str(SRC_DIR), str(DATASET_DIR)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+from bch_codec import BCH_CONFIGS, BCHCodec  # noqa: E402
+from generate_bch_verilog import get_bch_generator_poly  # noqa: E402
+from generate_vectors import ECCDatasetGenerator  # noqa: E402
+from rs_codec import RSCodec  # noqa: E402
+
+WIDTHS = (4, 8, 16, 32, 64, 128)
+
+
+# ---------------------------------------------------------------------------
+# Independent GF(2) and GF(2)[x] helpers (no shared code with src/)
+# ---------------------------------------------------------------------------
+
+def popcount(x: int) -> int:
+    return bin(x).count("1")
+
+
+def gf2_poly_mul(a: int, b: int) -> int:
+    res = 0
+    while b:
+        if b & 1:
+            res ^= a
+        a <<= 1
+        b >>= 1
+    return res
+
+
+def gf2_poly_divmod(num: int, den: int) -> Tuple[int, int]:
+    if den == 0:
+        raise ZeroDivisionError
+    deg_d = den.bit_length() - 1
+    q = 0
+    r = num
+    while r and (r.bit_length() - 1) >= deg_d:
+        shift = (r.bit_length() - 1) - deg_d
+        q ^= 1 << shift
+        r ^= den << shift
+    return q, r
+
+
+def gf2_poly_gcd(a: int, b: int) -> int:
+    while b:
+        _, r = gf2_poly_divmod(a, b)
+        a, b = b, r
+    return a
+
+
+def gf2_poly_lcm(a: int, b: int) -> int:
+    g = gf2_poly_gcd(a, b)
+    q, _ = gf2_poly_divmod(a, g)
+    return gf2_poly_mul(q, b)
+
+
+def gf2m_mul_poly(a: int, b: int, prim_poly: int, m: int) -> int:
+    res = 0
+    mask = (1 << m) - 1
+    for _ in range(m):
+        if b & 1:
+            res ^= a
+        carry = (a >> (m - 1)) & 1
+        a = (a << 1) & mask
+        if carry:
+            a ^= prim_poly & mask
+        b >>= 1
+    return res
+
+
+def gf2m_pow_poly(base: int, exp: int, prim_poly: int, m: int) -> int:
+    res = 1
+    cur = base
+    e = exp
+    while e > 0:
+        if e & 1:
+            res = gf2m_mul_poly(res, cur, prim_poly, m)
+        cur = gf2m_mul_poly(cur, cur, prim_poly, m)
+        e >>= 1
+    return res
+
+
+def gf2m_eval_bitpoly(poly_bits: int, x: int, prim_poly: int, m: int) -> int:
+    """Evaluate binary polynomial sum_i bit_i * x^i in GF(2^m)."""
+    acc = 0
+    xp = 1
+    p = poly_bits
+    while p:
+        if p & 1:
+            acc ^= xp
+        xp = gf2m_mul_poly(xp, x, prim_poly, m)
+        p >>= 1
+    return acc
+
+
+def independent_minimal_poly(beta: int, prim_poly: int, m: int) -> int:
+    """Compute minimal polynomial of beta in GF(2^m) via conjugacy roots."""
+    roots = []
+    cur = beta
+    while cur not in roots:
+        roots.append(cur)
+        cur = gf2m_mul_poly(cur, cur, prim_poly, m)
+    # Build prod_i (x - r_i) over GF(2^m)[x]; coefficients collapse to {0, 1}.
+    coeffs = [1]
+    for r in roots:
+        nxt = [0] * (len(coeffs) + 1)
+        for deg, c in enumerate(coeffs):
+            if c:
+                nxt[deg] ^= gf2m_mul_poly(c, r, prim_poly, m)
+                nxt[deg + 1] ^= c
+        coeffs = nxt
+    out = 0
+    for deg, c in enumerate(coeffs):
+        assert c in (0, 1), f"Non-binary coefficient in minimal poly: {c}"
+        if c:
+            out |= 1 << deg
+    return out
+
+
+def independent_bch_generator(n: int, t: int, prim_poly: int) -> int:
+    m = n.bit_length()
+    g = 1
+    for j in range(1, 2 * t, 2):
+        alpha_j = gf2m_pow_poly(2, j, prim_poly, m)
+        mj = independent_minimal_poly(alpha_j, prim_poly, m)
+        g = gf2_poly_lcm(g, mj)
+    return g
+
+
+def poly_bits_to_list(poly: int) -> List[int]:
+    return [(poly >> i) & 1 for i in range(poly.bit_length())]
+
+
+def list_to_poly_bits(coeffs: Sequence[int]) -> int:
+    out = 0
+    for i, c in enumerate(coeffs):
+        if c:
+            out |= 1 << i
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Independent Reed-Solomon reference (via third-party reedsolo)
+# ---------------------------------------------------------------------------
+
+def test_rs_against_reedsolo() -> None:
+    rs_lib = reedsolo.RSCodec(nsym=4, fcr=0, prim=0x11D)
+    rng = random.Random(1001)
+
+    for w in WIDTHS:
+        codec = RSCodec.for_width(w)
+        mask = (1 << w) - 1
+        samples = [0, 1, mask, int("A5" * ((w + 7) // 8), 16) & mask]
+        samples.extend(rng.getrandbits(w) & mask for _ in range(12))
+
+        for d in samples:
+            cw = codec.encode(d)
+            msg_bytes = bytes((d >> (8 * i)) & 0xFF for i in range(codec.k))
+            lib_cw_bytes = bytes(rs_lib.encode(msg_bytes))
+            lib_cw = int.from_bytes(lib_cw_bytes, "little")
+            assert cw == lib_cw, f"RS encode mismatch w={w} d={hex(d)}"
+
+            # Algebraic root invariant in GF(256): R(alpha^i) == 0 for i=0..3
+            # Pack order: byte 0 is highest degree coeff (Horner order in reedsolo).
+            for i in range(4):
+                root = reedsolo.gf_pow(2, i)
+                val = 0
+                for b in lib_cw_bytes:
+                    val = reedsolo.gf_add(reedsolo.gf_mul(val, root), b)
+                assert val == 0, f"RS non-zero root i={i} w={w}"
+
+            # Clean decode
+            dout, det, cor = codec.decode(cw)
+            assert (dout, det, cor) == (d, 0, 0)
+
+        # 1-byte and 2-byte error decoding comparison vs reedsolo
+        d = samples[2]
+        cw = codec.encode(d)
+        cw_bytes = bytearray(cw.to_bytes(codec.n, "little"))
+
+        # All 1-byte error positions (fixed non-zero magnitude) and all 2-byte pairs for w<=32
+        for pos in range(codec.n):
+            mag = rng.randrange(1, 256)
+            rx_bytes = bytearray(cw_bytes)
+            rx_bytes[pos] ^= mag
+            rx_int = int.from_bytes(rx_bytes, "little")
+
+            dout, det, cor = codec.decode(rx_int)
+            lib_dec, _, _ = rs_lib.decode(rx_bytes)
+            lib_data = int.from_bytes(lib_dec, "little") & mask
+            assert (dout, det, cor) == (d, 1, 1)
+            assert dout == lib_data
+
+        pairs = list(combinations(range(codec.n), 2))
+        if len(pairs) > 40:
+            pairs = rng.sample(pairs, 40)
+        for p1, p2 in pairs:
+            m1, m2 = rng.randrange(1, 256), rng.randrange(1, 256)
+            rx_bytes = bytearray(cw_bytes)
+            rx_bytes[p1] ^= m1
+            rx_bytes[p2] ^= m2
+            rx_int = int.from_bytes(rx_bytes, "little")
+
+            dout, det, cor = codec.decode(rx_int)
+            lib_dec, _, _ = rs_lib.decode(rx_bytes)
+            lib_data = int.from_bytes(lib_dec, "little") & mask
+            assert (dout, det, cor) == (d, 1, 1)
+            assert dout == lib_data
+
+        # Uncorrectable 3-byte and 4-byte errors
+        for nerr in (3, 4):
+            for _ in range(15):
+                positions = rng.sample(range(codec.n), nerr)
+                rx_bytes = bytearray(cw_bytes)
+                for p in positions:
+                    rx_bytes[p] ^= rng.randrange(1, 256)
+                rx_int = int.from_bytes(rx_bytes, "little")
+                dout, det, cor = codec.decode(rx_int)
+                try:
+                    lib_dec, _, _ = rs_lib.decode(rx_bytes)
+                    # Rare 3-error miscorrection into another radius-2 ball
+                    lib_data = int.from_bytes(lib_dec, "little") & mask
+                    assert det == 1
+                    if cor == 1:
+                        assert dout == lib_data
+                except reedsolo.ReedSolomonError:
+                    assert (det, cor) == (1, 0), f"RS w={w} failed to flag uncorrectable {nerr}-err"
+
+
+# ---------------------------------------------------------------------------
+# Independent BCH algebraic reference (GF(2)[x] & nearest-codeword checks)
+# ---------------------------------------------------------------------------
+
+def test_bch_against_independent_algebra() -> None:
+    rng = random.Random(2002)
+
+    for w in WIDTHS:
+        n, k, t, pp = BCH_CONFIGS[w]
+        m = n.bit_length()
+        codec = BCHCodec.for_width(w)
+
+        # 1. Generator polynomial match
+        indep_g = independent_bch_generator(n, t, pp)
+        src_g = list_to_poly_bits(get_bch_generator_poly(m, n, k, t, pp))
+        assert src_g == indep_g, f"BCH generator mismatch w={w}: {bin(src_g)} != {bin(indep_g)}"
+
+        deg_g = indep_g.bit_length() - 1
+        assert codec.parity_bits == deg_g
+        assert codec.k_encode == n - deg_g
+
+        # 2. Encoding match via pure GF(2)[x] division + root verification alpha^1..alpha^(2t)
+        mask = (1 << w) - 1
+        test_msgs = [0, 1, mask] + [rng.getrandbits(w) & mask for _ in range(15)]
+        for d in test_msgs:
+            cw = codec.encode(d)
+            _, rem = gf2_poly_divmod(d << deg_g, indep_g)
+            indep_cw = (d << deg_g) | rem
+            assert cw == indep_cw, f"BCH encode mismatch w={w} d={hex(d)}"
+            for j in range(1, 2 * t + 1):
+                aj = gf2m_pow_poly(2, j, pp, m)
+                assert gf2m_eval_bitpoly(indep_cw, aj, pp, m) == 0, f"BCH root fail w={w} j={j}"
+
+        # 3. Exhaustive / bounded decoding verification
+        if w == 4:
+            # All 128 7-bit words against brute-force minimum Hamming distance
+            codewords = {codec.encode(msg): msg for msg in range(16)}
+            for word in range(128):
+                best_msg = min(codewords, key=lambda c: popcount(c ^ word))
+                dist = popcount(best_msg ^ word)
+                dout, det, cor = codec.decode(word)
+                assert dout == codewords[best_msg]
+                assert det == (1 if dist else 0)
+                assert cor == (1 if dist else 0)
+        elif w == 8:
+            # BCH(15,11,1) is a perfect 1-error-correcting code over all 2^15 words
+            for msg in (0, 1, 0x55, 0xAA, 0xFF):
+                cw = codec.encode(msg)
+                assert codec.decode(cw) == (msg, 0, 0)
+                for pos in range(n):
+                    assert codec.decode(cw ^ (1 << pos)) == (msg, 1, 1)
+        else:
+            # Verify every weight 1..t error is uniquely recovered and t+1 is detected
+            sample_msgs = [0, 1, mask, rng.getrandbits(w) & mask]
+            for d in sample_msgs:
+                cw = codec.encode(d)
+                assert codec.decode(cw) == (d, 0, 0)
+                for err_w in range(1, t + 1):
+                    trials = 8 if err_w > 1 else min(n, 20)
+                    for idx in range(trials):
+                        if err_w == 1:
+                            pos = [idx] if n <= 20 else [rng.randrange(n)]
+                        else:
+                            pos = rng.sample(range(n), err_w)
+                        err_mask = sum(1 << p for p in pos)
+                        dout, det, cor = codec.decode(cw ^ err_mask)
+                        assert (dout, det, cor) == (d, 1, 1), (
+                            f"BCH decode failed w={w} err_w={err_w} d={hex(d)}"
+                        )
+                # Weight t+1 cannot be a valid codeword (d_min >= 2t+1)
+                for _ in range(10):
+                    pos = rng.sample(range(n), t + 1)
+                    err_mask = sum(1 << p for p in pos)
+                    _, det, _ = codec.decode(cw ^ err_mask)
+                    assert det == 1, f"BCH failed to detect weight t+1 error w={w}"
+
+
+# ---------------------------------------------------------------------------
+# Independent classic ECC references (Parity, Hamming SEC, SECDED, CRC, Rep)
+# ---------------------------------------------------------------------------
+
+def indep_hamming_sec_params(dw: int) -> Tuple[int, List[int], List[int]]:
+    r = 0
+    while (1 << r) < (dw + r + 1):
+        r += 1
+    n = dw + r
+    parity_positions = [1 << i for i in range(r)]  # 1-based
+    data_positions = [p for p in range(1, n + 1) if p not in parity_positions]
+    return n, parity_positions, data_positions
+
+
+def indep_hamming_sec_encode(data: int, dw: int) -> Tuple[int, int]:
+    n, parity_positions, data_positions = indep_hamming_sec_params(dw)
+    cw = 0
+    for idx, pos1 in enumerate(data_positions):
+        if (data >> idx) & 1:
+            cw |= 1 << (pos1 - 1)
+    for p1 in parity_positions:
+        p = 0
+        for pos1 in range(1, n + 1):
+            if pos1 != p1 and (pos1 & p1):
+                p ^= (cw >> (pos1 - 1)) & 1
+        if p:
+            cw |= 1 << (p1 - 1)
+    return cw, n
+
+
+def test_classic_oracles_against_linear_algebra() -> None:
+    rng = random.Random(3003)
+
+    for w in WIDTHS:
+        mask = (1 << w) - 1
+        samples = [0, 1, mask] + [rng.getrandbits(w) & mask for _ in range(10)]
+
+        # 1. Parity (d_min = 2)
+        for d in samples:
+            cw = ECCDatasetGenerator.parity_encode(d, w)
+            assert cw == ((d << 1) | (popcount(d) & 1))
+            assert (popcount(cw) & 1) == 0
+            assert ECCDatasetGenerator.parity_decode(cw, w) == (d, 0, 0)
+            for pos in range(w + 1):
+                _, det, cor = ECCDatasetGenerator.parity_decode(cw ^ (1 << pos), w)
+                assert (det, cor) == (1, 0)
+
+        # 2. Hamming SEC (H*c^T == 0 mod 2, d_min = 3)
+        sec_w = ECCDatasetGenerator.calc_sec_width(w)
+        r = sec_w - w
+        for d in samples:
+            cw = ECCDatasetGenerator.encode_hamming_sec(d, w, sec_w)
+            indep_cw, n_indep = indep_hamming_sec_encode(d, w)
+            assert sec_w == n_indep
+            assert cw == indep_cw, f"Hamming SEC encode mismatch w={w}"
+            # Verify H * c^T == 0
+            for row in range(r):
+                syn_bit = sum(((cw >> j) & 1) for j in range(sec_w) if ((j + 1) >> row) & 1) & 1
+                assert syn_bit == 0
+            # Verify all 1-bit errors corrected
+            for pos in range(sec_w):
+                assert ECCDatasetGenerator.decode_hamming_sec(cw ^ (1 << pos), w, sec_w) == (d, 1, 1)
+        if w == 4:
+            # Verify d_min == 3 exhaustively across all 16 Hamming(7,4) codewords
+            cws = [ECCDatasetGenerator.encode_hamming_sec(m, 4, 7) for m in range(16)]
+            dmin = min(popcount(a ^ b) for a, b in combinations(cws, 2))
+            assert dmin == 3
+
+        # 3. Extended Hamming SECDED (d_min = 4, SEC 1-err + 2-err detect)
+        for d in samples:
+            cw = ECCDatasetGenerator.encode_secded(d, w, sec_w)
+            assert (popcount(cw) & 1) == 0
+            assert ECCDatasetGenerator.decode_secded(cw, w, sec_w) == (d, 0, 0)
+            # 1-bit error in SEC region -> det=1, cor=1
+            for pos in range(sec_w):
+                assert ECCDatasetGenerator.decode_secded(cw ^ (1 << pos), w, sec_w) == (d, 1, 1)
+            # Overall-parity-only flip (pos == sec_w) -> documented det=0, cor=0
+            assert ECCDatasetGenerator.decode_secded(cw ^ (1 << sec_w), w, sec_w) == (d, 0, 0)
+            # 2-bit errors in SEC region -> det=1, cor=0
+            sec_pairs = list(combinations(range(sec_w), 2))
+            if len(sec_pairs) > 30:
+                sec_pairs = rng.sample(sec_pairs, 30)
+            for p1, p2 in sec_pairs:
+                dout, det, cor = ECCDatasetGenerator.decode_secded(cw ^ (1 << p1) ^ (1 << p2), w, sec_w)
+                assert (det, cor) == (1, 0), f"SECDED missed 2-err w={w} ({p1},{p2})"
+        if w == 4:
+            cws = [ECCDatasetGenerator.encode_secded(m, 4, 7) for m in range(16)]
+            dmin = min(popcount(a ^ b) for a, b in combinations(cws, 2))
+            assert dmin == 4
+
+        # 4. CRC-8 against independent GF(2)[x] polynomial residue mod 0x107
+        for d in samples:
+            crc = ECCDatasetGenerator.calculate_crc_8(d, w)
+            poly = sum((((d >> i) & 1) << (7 + 8 * (w - i))) for i in range(w))
+            _, indep_crc = gf2_poly_divmod(poly, 0x107)
+            assert crc == indep_crc, f"CRC GF(2)[x] mismatch w={w} d={hex(d)}"
+            cw = ECCDatasetGenerator.encode_crc(d, w)
+            assert ECCDatasetGenerator.decode_crc(cw, w) == (d, 0, 0)
+            for pos in range(w + 8):
+                _, det, cor = ECCDatasetGenerator.decode_crc(cw ^ (1 << pos), w)
+                assert (det, cor) == (1, 0)
+
+        # Verify documented CRC-8 period-127 boundary condition at w=128
+        if w == 128:
+            c0 = ECCDatasetGenerator.calculate_crc_8(1 << 0, 128)
+            c127 = ECCDatasetGenerator.calculate_crc_8(1 << 127, 128)
+            _, expected_x15 = gf2_poly_divmod(1 << 15, 0x107)
+            assert c0 == c127 == expected_x15 == 0x89
+        else:
+            single_crcs = [ECCDatasetGenerator.calculate_crc_8(1 << i, w) for i in range(w)]
+            assert len(set(single_crcs)) == w
+
+        # 5. Repetition rf=3 and rf=4
+        for rf in (3, 4):
+            for d in samples:
+                cw = ECCDatasetGenerator.repetition_encode(d, w, rf)
+                assert ECCDatasetGenerator.repetition_decode(cw, w, rf) == (d, 0, 0)
+                for pos in range(w * rf):
+                    assert ECCDatasetGenerator.repetition_decode(cw ^ (1 << pos), w, rf) == (d, 1, 1)
+                if rf == 4:
+                    # 2-bit flip inside same bit channel -> tie (det=1, cor=0)
+                    for b in (0, w - 1):
+                        dout, det, cor = ECCDatasetGenerator.repetition_decode(
+                            cw ^ (1 << (b * 4)) ^ (1 << (b * 4 + 1)), w, 4
+                        )
+                        assert (det, cor) == (1, 0)
+
+
+# ---------------------------------------------------------------------------
+# Cross-check JSONL corpus records against independent references
+# ---------------------------------------------------------------------------
+
+def test_jsonl_corpus_spot_and_full_checks() -> None:
+    rs_lib = reedsolo.RSCodec(nsym=4, fcr=0, prim=0x11D)
+    matrix_path = ROOT / "results" / "golden_signoff_matrix.csv"
+    seen_files = set()
+    checked_records = 0
+
+    with matrix_path.open(encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            ds = row["dataset"]
+            if ds in seen_files:
+                continue
+            seen_files.add(ds)
+            path = DATASET_DIR / ds
+            lines = path.read_text(encoding="utf-8").splitlines()
+
+            for idx, line in enumerate(lines):
+                r = json.loads(line)
+                mod = r["module"]
+                dw = r["data_width"]
+                d = int(r["data_in"], 16)
+                cw = int(r["codeword_in"], 16)
+                exp_d = int(r["exp_data_out"], 16)
+                exp_det = r["exp_error_detected"]
+                exp_cor = r["exp_error_corrected"]
+
+                if mod == "reed_solomon_ecc":
+                    # Check 100% of RS corpus against reedsolo
+                    k = min((dw + 7) // 8, 251)
+                    n = k + 4
+                    mask = (1 << dw) - 1
+                    rx_bytes = bytearray(cw.to_bytes(n, "little"))
+                    try:
+                        dec_msg, _, err_pos = rs_lib.decode(rx_bytes)
+                        lib_d = int.from_bytes(dec_msg, "little") & mask
+                        lib_det = 1 if err_pos else 0
+                        lib_cor = 1 if err_pos else 0
+                    except reedsolo.ReedSolomonError:
+                        lib_d = int.from_bytes(rx_bytes[:k], "little") & mask
+                        lib_det, lib_cor = 1, 0
+                    assert (exp_d, exp_det, exp_cor) == (lib_d, lib_det, lib_cor), (
+                        f"RS JSONL mismatch in {ds}:{idx+1}"
+                    )
+                    checked_records += 1
+
+                elif mod == "crc_ecc":
+                    # Check 100% of CRC corpus against GF(2)[x] division
+                    mask = (1 << dw) - 1
+                    d_out = cw & mask
+                    rx_crc = (cw >> dw) & 0xFF
+                    poly = sum((((d_out >> i) & 1) << (7 + 8 * (dw - i))) for i in range(dw))
+                    _, exp_crc = gf2_poly_divmod(poly, 0x107)
+                    assert (exp_d, exp_det, exp_cor) == (d_out, int(exp_crc != rx_crc), 0)
+                    checked_records += 1
+
+                elif mod == "parity_ecc":
+                    mask = (1 << dw) - 1
+                    d_out = (cw >> 1) & mask
+                    p_bit = cw & 1
+                    assert (exp_d, exp_det, exp_cor) == (d_out, int((popcount(d_out) & 1) != p_bit), 0)
+                    checked_records += 1
+
+                elif mod == "bch_ecc":
+                    # Check 100% of clean vectors & sampled/small-width vectors via GF(2)[x] + BCHCodec
+                    if exp_det == 0 and exp_cor == 0 and d == exp_d:
+                        n, k, t, pp = BCH_CONFIGS[dw]
+                        g = independent_bch_generator(n, t, pp)
+                        deg_g = g.bit_length() - 1
+                        _, rem = gf2_poly_divmod(d << deg_g, g)
+                        assert cw == ((d << deg_g) | rem)
+                        checked_records += 1
+                    elif dw in (4, 8) or (idx % 25 == 0):
+                        codec = BCHCodec.for_width(dw)
+                        assert codec.decode(cw) == (exp_d, exp_det, exp_cor)
+                        checked_records += 1
+
+                elif mod in ("hamming_sec_ecc", "extended_hamming_secded_ecc", "repetition_ecc"):
+                    # Verify clean encodings against independent encoders + sampled decodes
+                    if mod == "hamming_sec_ecc":
+                        if exp_det == 0 and exp_cor == 0 and d == exp_d:
+                            indep_cw, _ = indep_hamming_sec_encode(d, dw)
+                            assert cw == indep_cw
+                            checked_records += 1
+                        elif idx % 20 == 0:
+                            sec_w = ECCDatasetGenerator.calc_sec_width(dw)
+                            assert ECCDatasetGenerator.decode_hamming_sec(cw, dw, sec_w) == (exp_d, exp_det, exp_cor)
+                            checked_records += 1
+                    elif mod == "extended_hamming_secded_ecc":
+                        if (
+                            exp_det == 0
+                            and exp_cor == 0
+                            and d == exp_d
+                            and "Overall-Parity Flip" not in r["test_case"]
+                        ):
+                            sec_cw, sec_w = indep_hamming_sec_encode(d, dw)
+                            indep_cw = sec_cw | ((popcount(sec_cw) & 1) << sec_w)
+                            assert cw == indep_cw
+                            checked_records += 1
+                        elif idx % 20 == 0:
+                            sec_w = ECCDatasetGenerator.calc_sec_width(dw)
+                            assert ECCDatasetGenerator.decode_secded(cw, dw, sec_w) == (exp_d, exp_det, exp_cor)
+                            checked_records += 1
+                    else:  # repetition_ecc
+                        rf = r.get("repetition_factor", 3)
+                        if exp_det == 0 and exp_cor == 0 and d == exp_d:
+                            indep_cw = 0
+                            for b in range(dw):
+                                if (d >> b) & 1:
+                                    indep_cw |= ((1 << rf) - 1) << (b * rf)
+                            assert cw == indep_cw
+                            checked_records += 1
+                        elif idx % 20 == 0:
+                            assert ECCDatasetGenerator.repetition_decode(cw, dw, rf) == (exp_d, exp_det, exp_cor)
+                            checked_records += 1
+
+    print(f"JSONL cross-checked records across all {len(seen_files)} datasets: {checked_records}")
+
+
+def main() -> None:
+    t0 = time.time()
+    test_rs_against_reedsolo()
+    print("[PASS] RS oracle validated against reedsolo + GF(256) roots (w4..w128)")
+    test_bch_against_independent_algebra()
+    print("[PASS] BCH oracle validated against independent GF(2)[x] algebra + exhaustive/bounded checks (w4..w128)")
+    test_classic_oracles_against_linear_algebra()
+    print("[PASS] Classic oracles (Parity, Hamming SEC, SECDED, CRC-8, Repetition) validated (w4..w128)")
+    test_jsonl_corpus_spot_and_full_checks()
+    print(f"[PASS] All oracle validations passed in {time.time() - t0:.2f}s")
+
+
+if __name__ == "__main__":
+    main()

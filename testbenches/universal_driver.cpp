@@ -219,7 +219,7 @@ static BitArray get_codeword_out(DUT_CLASS* dut, int cw_width) {
 #endif
 
 static int get_error_corrected(DUT_CLASS* dut) {
-#if defined(TEST_PARITY) || defined(TEST_CRC)
+#if defined(TEST_PARITY)
     (void)dut;
     return 0;
 #else

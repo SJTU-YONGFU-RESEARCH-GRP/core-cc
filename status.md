@@ -2,7 +2,7 @@
 
 Last reconciled: 2026-12-01
 
-This document tracks the reconstructed reference RTL track for CORE-CC-Bench: available artifacts, retained regression evidence, and reproduction commands. “PASS” means that a retained or reproduced regression completed with no observed driver failures. It is not a formal proof, production sign-off, or independent validation of the software oracle.
+This document tracks the reconstructed reference RTL track for CORE-CC-Bench: available artifacts, retained regression evidence, independent oracle validation, raw-track autopsy results, and reproduction commands. “PASS” means that a retained or reproduced regression completed with no observed driver failures. It is not a formal proof or production sign-off.
 
 ---
 
@@ -34,11 +34,11 @@ RAW RTL snapshot  →  Software oracle  →  Metaprogram / Hand Repair  →  CRV
 (raw_llm_generated)   (src/*.py)      (repaired_golden)         (dataset/*.jsonl)   (universal_driver)
 ```
 
-1. **Autopsy** — Run preserved raw RTL through Verilator + JSONL vectors; classify build, timeout, placeholder-decoder, and semantic failures. A complete raw-track audit is not yet retained.
-2. **Software oracle** — GF(2^m) algebra, LFSR/CRC model, and BCH/RS codec implementations in `src/`. These implementations generate expected values but still require independent validation against external known-answer or separately implemented references.
+1. **Autopsy** — Preserved raw RTL evaluated through Verilator + JSONL vectors across all 60 raw/d96ee52 rows (`scripts/audit_raw_track.py` → [`results/raw_track_autopsy.csv`](results/raw_track_autopsy.csv)), classifying `MISSING_RTL`, `BUILD_FAIL`, `MISNAMED_SEC_ONLY`, `PLACEHOLDER_DECODER`, and `SEMANTIC_FAIL` outcomes.
+2. **Software oracle** — GF(2^m) algebra, bit-as-byte LFSR/CRC model, classic linear codes, and BCH/RS codec implementations in `src/` and `dataset/generate_vectors.py`, independently validated by `scripts/validate_oracles.py` (`45,191` JSONL cross-checks + `reedsolo` and GF(2)[x] algebra).
 3. **RTL repair** — Hand-fix simple parametric modules; meta-generate complex decoders (CRC comb, RS PGZ, BCH LUT/FSM).
 4. **CRV vectors** — Walking-one/zero, exhaustive single-error, multi-error bombing in `dataset/`.
-5. **Regression** — Unified C++ driver across configured widths. Verifies decode outputs/flags against JSONL expectations, checks RTL `encode_en` `codeword_out` against clean-vector oracle codewords (with `codeword_in = 0` isolation), and runs unique-payload `encode → decode` round-trips.
+5. **Regression** — Unified C++ driver across configured widths. Verifies decode outputs/flags against JSONL expectations (including `error_corrected` on CRC), checks RTL `encode_en` `codeword_out` against clean-vector oracle codewords (with `codeword_in = 0` isolation), and runs unique-payload `encode → decode` round-trips.
 
 ---
 
@@ -205,16 +205,46 @@ Full per-width breakdown: [`results/golden_signoff_matrix.csv`](results/golden_s
 | `src/generate_bch_w16_pgz.py` | BCH w16 BM+Chien FSM |
 | `src/generate_bch_w16_pgz_comb.py` | BCH w16 combinational decoder |
 | `dataset/generate_vectors.py` | Core vector oracle / JSONL emitter |
+| `scripts/validate_oracles.py` | Independent oracle validation (`reedsolo`, GF(2)[x], H-matrix, JSONL cross-check) |
+| `scripts/audit_raw_track.py` | Full raw-track + `d96ee52` BCH Verilator autopsy runner |
 | `scripts/export_golden_signoff_matrix.py` | Export sign-off table (MD + CSV) |
+
+---
+
+## Independent Oracle Validation
+
+Suite: `pytest -p no:cacheprovider -v scripts/validate_oracles.py` (`4 passed`).
+
+| Oracle Scope | Independent Reference | Key Findings |
+|---|---|---|
+| **Reed–Solomon** (`src/rs_codec.py`) | Third-party `reedsolo.RSCodec(nsym=4, fcr=0, prim=0x11D)` + GF(256) root checks (`w4`–`w128`) | Exact encode/decode agreement across clean, 1/2-byte, and uncorrectable 3/4-byte errors; 100% of RS JSONL records verified |
+| **BCH** (`src/bch_codec.py`, `src/generate_bch_verilog.py`) | Pure $\mathbb{F}_2[x]$ minimal polynomials + polynomial division + brute-force `w4` nearest-codeword (`128` words) + `w8`–`w128` error-ball checks | Generator polynomials and encodings match across `w4`–`w128`; $c(\alpha^j)=0$ for $j=1..2t$; weight `1..t` recovery verified |
+| **Parity, Hamming SEC, SECDED, Repetition** (`dataset/generate_vectors.py`) | Independent matrix $H \cdot c^T = 0 \pmod 2$, `d_min` (`w4`: SEC `3`, SECDED `4`), replica majority + tie check | `SECDED` leaves overall-parity-only flips (`pos == sec_width`) as `(det=0, cor=0)` in both Python and RTL |
+| **CRC-8** (`dataset/generate_vectors.py`, `src/crc_ecc.py`) | Pure $\mathbb{F}_2[x]$ residue $\sum d_i x^{7+8(w-i)} \bmod (x^8+x^2+x+1)$ + 100% of CRC JSONL records | Models an 8-shift-per-bit ("bit-as-byte") LFSR rather than 1-shift-per-bit CRC; period `127` of `0x107` causes a 2-bit collision `(bit 0, bit 127)` at `w=128` (`0x89`) |
+
+---
+
+## Raw-Track Autopsy Summary
+
+Runner: `/usr/bin/python3 scripts/audit_raw_track.py` → [`results/raw_track_autopsy.csv`](results/raw_track_autopsy.csv) (**60** rows, **0** clean `PASS`, **0** `TIMEOUT`).
+
+- **Commit `d96ee52` provenance check**: `parity_ecc.v`, `hamming_secded_ecc.v`, `extended_hamming_ecc.v`, `crc_ecc.v`, `repetition_ecc.v`, `bch_ecc.v`, and `generated/reed_solomon_ecc_w{4..128}.v` match `d96ee52` byte-for-byte; `generated/bch_ecc_w{4..128}.v` in `verilogs/raw_llm_generated/` were modified in commit `2028c37`, so `audit_raw_track.py` evaluates both snapshots.
+
+| Failure Class | Rows | Affected Configs | Observed Root Cause |
+|---|---:|---|---|
+| `MISSING_RTL` | 6 | CRC comb (`w4`–`w128`) | Parallel XOR-tree CRC added only in `repaired_golden` |
+| `BUILD_FAIL` | 4 | SECDED (`w4`–`w32`) | `extended_hamming_ecc.v` fixed `[137:0]` port fails C++ driver compilation at narrow widths |
+| `MISNAMED_SEC_ONLY` | 6 | Hamming SEC (`w4`–`w128`) | Canonical `hamming_sec_ecc.v` missing; `hamming_secded_ecc.v` has duplicate `always` blocks and SEC-only logic (`32..17,536` SEC vectors pass only when aliased via `--prefix Vhamming_sec_ecc`, zero DED) |
+| `SEMANTIC_FAIL` | 26 | Parity (`w4`–`w128`), SECDED (`w64`–`w128`), CRC serial (`w4`–`w128`), Repetition (`rf=3,4`, `w4`–`w128`) | Parity uses `^data_in` (fails decode + `50..1,252` round-trip isolation checks); SECDED inverts `error_detected`; CRC drives `error_corrected <= crc_mismatch`; Repetition leaves `error_detected = 0` and lacks `rf=4` tie logic |
+| `PLACEHOLDER_DECODER` | 18 | BCH raw (`w4`–`w128`), BCH `d96ee52` (`w4`–`w128`), RS (`w4`–`w128`) | `error_corrected <= 1'b0`; `d96ee52` BCH `w32`–`w128` also fail 100% including `3,052..3,952` encode checks due to unpadded layout |
 
 ---
 
 ## Evidence Limits
 
-- The raw snapshot, legacy testbenches, and reconstructed reference track are useful audit artifacts, but original prompt/model provenance and historical passing logs are not retained in this repository.
-- The retained pass logs are regression evidence for the current driver and vector expectations. They do not establish formal equivalence, exhaustive semantic coverage, or oracle correctness.
-- `scripts/compare_dual_track.sh` is a limited demonstrator, not a complete raw-versus-reference audit matrix. Build failures, timeouts, and untested configurations must be reported explicitly in any study.
-- The checked Yosys artifacts establish synthesizability and generic cell counts only; they do not validate functional correctness, mapped area, timing, or power.
+- Original LLM prompt/model provenance and historical pre-repair passing logs are not retained in this repository.
+- The retained pass logs and `scripts/validate_oracles.py` establish driver and independent reference agreement for the 7 repaired classes (within the documented SECDED overall-parity and bit-as-byte CRC-8 definitions); they do not constitute a formal equivalence proof.
+- The checked Yosys artifacts in `results/` predate the May 31 `repaired_golden` RTL updates and establish generic cell counts only, not functional correctness, mapped area, timing, or power.
 
 ---
 

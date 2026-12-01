@@ -126,7 +126,7 @@ echo
 echo "## CRC"
 echo "[1] Legacy TB + raw (expected PASS):"
 run_legacy crc_ecc crc_ecc
-echo "[2] Universal driver + raw (error_corrected masked in driver):"
+echo "[2] Universal driver + raw (expected FAIL on error_corrected):"
 run_univ raw_llm_generated TEST_CRC crc_ecc
 echo
 
