@@ -59,3 +59,9 @@ Golay,16,2201,Clean + isolation + 1/2/3-bit + multi-block <=3/blk,generated/gola
 Golay,32,5508,Clean + isolation + 1/2/3-bit + multi-block <=3/blk,generated/golay_ecc_w32.v,PASS,core_cc_vectors_golay_w32_crv.jsonl
 Golay,64,5148,Clean + isolation + 1/2/3-bit + multi-block <=3/blk,generated/golay_ecc_w64.v,PASS,core_cc_vectors_golay_w64_crv.jsonl
 Golay,128,8666,Clean + isolation + 1/2/3-bit + multi-block <=3/blk,generated/golay_ecc_w128.v,PASS,core_cc_vectors_golay_w128_crv.jsonl
+Polar,4,376,"Clean + isolation + exhaustive 1/2/3-bit (d_min=4, t=1)",generated/polar_ecc_w4.v,PASS,core_cc_vectors_polar_w4_exhaust.jsonl
+Polar,8,1336,"Clean + isolation + exhaustive 1/2/3-bit (d_min=4, t=1)",generated/polar_ecc_w8.v,PASS,core_cc_vectors_polar_w8_exhaust.jsonl
+Polar,16,6108,"Clean + isolation + exhaustive 1/2-bit + 3/4-bit (d_min=8, t=3)",generated/polar_ecc_w16.v,PASS,core_cc_vectors_polar_w16_crv.jsonl
+Polar,32,3810,"Clean + isolation + exhaustive 1/2-bit + 3/4-bit (d_min=8, t=3)",generated/polar_ecc_w32.v,PASS,core_cc_vectors_polar_w32_crv.jsonl
+Polar,64,3968,"Clean + isolation + 1-bit exhaust + CRV 2..8-bit (d_min=16, t=7)",generated/polar_ecc_w64.v,PASS,core_cc_vectors_polar_w64_crv.jsonl
+Polar,128,4206,"Clean + isolation + 1-bit exhaust + CRV 2..8-bit (d_min=16, t=7)",generated/polar_ecc_w128.v,PASS,core_cc_vectors_polar_w128_crv.jsonl

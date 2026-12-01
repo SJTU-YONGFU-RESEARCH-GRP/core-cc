@@ -82,6 +82,15 @@ def main() -> None:
     for w in (16, 32, 64, 128):
         add(rows, "Golay", w, f"core_cc_vectors_golay_w{w}_crv.jsonl",
             "Clean + isolation + 1/2/3-bit + multi-block <=3/blk", f"generated/golay_ecc_w{w}.v")
+    for w in (4, 8):
+        add(rows, "Polar", w, f"core_cc_vectors_polar_w{w}_exhaust.jsonl",
+            "Clean + isolation + exhaustive 1/2/3-bit (d_min=4, t=1)", f"generated/polar_ecc_w{w}.v")
+    for w in (16, 32):
+        add(rows, "Polar", w, f"core_cc_vectors_polar_w{w}_crv.jsonl",
+            "Clean + isolation + exhaustive 1/2-bit + 3/4-bit (d_min=8, t=3)", f"generated/polar_ecc_w{w}.v")
+    for w in (64, 128):
+        add(rows, "Polar", w, f"core_cc_vectors_polar_w{w}_crv.jsonl",
+            "Clean + isolation + 1-bit exhaust + CRV 2..8-bit (d_min=16, t=7)", f"generated/polar_ecc_w{w}.v")
 
     unique = sum(
         r["vectors"] for r in rows

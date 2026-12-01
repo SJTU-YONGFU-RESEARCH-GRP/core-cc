@@ -39,6 +39,7 @@ from bch_codec import BCH_CONFIGS, BCHCodec  # noqa: E402
 from generate_bch_verilog import get_bch_generator_poly  # noqa: E402
 from generate_vectors import ECCDatasetGenerator  # noqa: E402
 from golay_codec import GOLAY_POLY, GolayCodec  # noqa: E402
+from polar_codec import PolarCodec  # noqa: E402
 from rs_codec import RSCodec  # noqa: E402
 
 WIDTHS = (4, 8, 16, 32, 64, 128)
@@ -603,7 +604,87 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
                         )
                         checked_records += 1
 
+                elif mod == "polar_ecc":
+                    codec = PolarCodec.for_width(dw)
+                    # Check 100% of clean encodings via independent Kronecker G_N generator rows
+                    if exp_det == 0 and exp_cor == 0 and d == exp_d and "Isolation" not in r["test_case"]:
+                        n_p = 2 * dw
+                        ranked = sorted(((i, bin(i).count("1"), i) for i in range(n_p)), key=lambda x: (x[1], x[2]))
+                        info_idxs = sorted(x[0] for x in ranked[-dw:])
+                        indep_cw = 0
+                        for bit_i, r_idx in enumerate(info_idxs):
+                            if (d >> bit_i) & 1:
+                                # Row r_idx of G_N = F^{\otimes n} has 1 at col c iff (c & r_idx) == c
+                                for c in range(n_p):
+                                    if (c & r_idx) == c:
+                                        indep_cw ^= 1 << c
+                        assert cw == indep_cw, f"Polar clean encode mismatch in {ds}:{idx+1}"
+                        checked_records += 1
+                    elif dw in (4, 8) or (idx % 20 == 0):
+                        assert codec.decode(cw) == (exp_d, exp_det, exp_cor), (
+                            f"Polar decode mismatch in {ds}:{idx+1}"
+                        )
+                        checked_records += 1
+
     print(f"JSONL cross-checked records across all {len(seen_files)} datasets: {checked_records}")
+
+
+def test_polar_against_independent_algebra() -> None:
+    r"""Validate PolarCodec(2W, W) against independent Kronecker F^{\otimes n} algebra."""
+    rng = random.Random(4004)
+    expected_dmin = {4: 4, 8: 4, 16: 8, 32: 8, 64: 16, 128: 16}
+
+    for w in WIDTHS:
+        n = 2 * w
+        codec = PolarCodec.for_width(w)
+        assert codec.d_min == expected_dmin[w]
+
+        # Independent G_N row relation over GF(2): row r has 1 at column c iff (c & r) == c
+        ranked = sorted(((i, bin(i).count("1"), i) for i in range(n)), key=lambda x: (x[1], x[2]))
+        info_idxs = sorted(x[0] for x in ranked[-w:])
+        gen_rows = []
+        for r_idx in info_idxs:
+            row_mask = 0
+            for c in range(n):
+                if (c & r_idx) == c:
+                    row_mask |= 1 << c
+            assert popcount(row_mask) == (1 << popcount(r_idx))
+            gen_rows.append(row_mask)
+
+        def indep_encode(msg: int) -> int:
+            cw = 0
+            for b in range(w):
+                if (msg >> b) & 1:
+                    cw ^= gen_rows[b]
+            return cw
+
+        if w in (4, 8):
+            cws = [indep_encode(m) for m in range(1 << w)]
+            for m, icw in enumerate(cws):
+                assert codec.encode(m) == icw
+                assert codec.decode(icw) == (m, 0, 0)
+            exact_dmin = min(
+                popcount(cws[i] ^ cws[j])
+                for i in range(len(cws))
+                for j in range(i + 1, len(cws))
+            )
+            assert exact_dmin == expected_dmin[w]
+        else:
+            for m in (0, 1, (1 << w) - 1, rng.getrandbits(w) & ((1 << w) - 1)):
+                icw = indep_encode(m)
+                assert codec.encode(m) == icw
+                assert codec.decode(icw) == (m, 0, 0)
+
+        # Verify 100% 1-bit recovery and bounded-distance t+1 flagging
+        msg = rng.getrandbits(w) & ((1 << w) - 1)
+        cw = codec.encode(msg)
+        for pos in range(n):
+            assert codec.decode(cw ^ (1 << pos)) == (msg, 1, 1)
+        t_bd = codec.t
+        for _ in range(40):
+            err_mask = sum(1 << p for p in rng.sample(range(n), t_bd + 1))
+            _, det, cor = codec.decode(cw ^ err_mask)
+            assert (det, cor) == (1, 0), f"Polar w={w} claimed cor=1 on t+1={t_bd+1} error"
 
 
 def test_golay_against_independent_algebra() -> None:
@@ -656,6 +737,8 @@ def main() -> None:
     print("[PASS] BCH oracle validated against independent GF(2)[x] algebra + exhaustive/bounded checks (w4..w128)")
     test_golay_against_independent_algebra()
     print("[PASS] Golay oracle validated against independent GF(2)[x] cyclic & d_min=7 checks (w4..w128)")
+    test_polar_against_independent_algebra()
+    print("[PASS] Polar oracle validated against independent Kronecker G_N & d_min checks (w4..w128)")
     test_classic_oracles_against_linear_algebra()
     print("[PASS] Classic oracles (Parity, Hamming SEC, SECDED, CRC-8, Repetition) validated (w4..w128)")
     test_jsonl_corpus_spot_and_full_checks()
