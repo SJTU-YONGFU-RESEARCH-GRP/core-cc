@@ -41,6 +41,7 @@ from generate_vectors import ECCDatasetGenerator  # noqa: E402
 from golay_codec import GOLAY_POLY, GolayCodec  # noqa: E402
 from polar_codec import PolarCodec  # noqa: E402
 from rs_codec import RSCodec  # noqa: E402
+from turbo_codec import TurboCodec  # noqa: E402
 
 WIDTHS = (4, 8, 16, 32, 64, 128)
 
@@ -626,6 +627,34 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
                         )
                         checked_records += 1
 
+                elif mod == "turbo_ecc":
+                    codec = TurboCodec.for_width(dw)
+                    # Check 100% of clean encodings via independent (1+D+D^2) + seed-42 perm
+                    if exp_det == 0 and exp_cor == 0 and d == exp_d and "Isolation" not in r["test_case"]:
+                        r_perm = random.Random(42)
+                        p_idxs = list(range(dw))
+                        r_perm.shuffle(p_idxs)
+                        u_bits = [(d >> i) & 1 for i in range(dw)]
+                        inter = [0] * dw
+                        for src_i, dst_i in enumerate(p_idxs):
+                            inter[dst_i] = u_bits[src_i]
+
+                        def conv1d2(bits: List[int]) -> int:
+                            out = 0
+                            for i in range(dw):
+                                b = bits[i] ^ (bits[i - 1] if i >= 1 else 0) ^ (bits[i - 2] if i >= 2 else 0)
+                                out |= b << i
+                            return out
+
+                        indep_cw = d | (conv1d2(u_bits) << dw) | (conv1d2(inter) << (2 * dw))
+                        assert cw == indep_cw, f"Turbo clean encode mismatch in {ds}:{idx+1}"
+                        checked_records += 1
+                    elif dw in (4, 8) or (idx % 20 == 0):
+                        assert codec.decode(cw) == (exp_d, exp_det, exp_cor), (
+                            f"Turbo decode mismatch in {ds}:{idx+1}"
+                        )
+                        checked_records += 1
+
     print(f"JSONL cross-checked records across all {len(seen_files)} datasets: {checked_records}")
 
 
@@ -729,6 +758,92 @@ def test_golay_against_independent_algebra() -> None:
         assert c.decode(cw ^ err_mask) == (d, 1, 1)
 
 
+def test_turbo_against_independent_algebra() -> None:
+    """Validate Rate-1/3 Turbo(1+D+D^2, seed=42) against independent conv/distance algebra."""
+    rng = random.Random(5005)
+    expected_t = {4: 1, 8: 2, 16: 2, 32: 2, 64: 2, 128: 2}
+
+    for w in WIDTHS:
+        n = 3 * w
+        codec = TurboCodec.for_width(w)
+        assert codec.n == n and codec.k == w
+        assert codec.t == expected_t[w]
+
+        # Independent seed-42 interleaver & (1+D+D^2) parity checks
+        r_perm = random.Random(42)
+        indep_perm = list(range(w))
+        r_perm.shuffle(indep_perm)
+        assert codec.perm == indep_perm
+        assert sorted(indep_perm) == list(range(w))
+
+        def indep_encode(msg: int) -> int:
+            u = [(msg >> i) & 1 for i in range(w)]
+            inter = [0] * w
+            for src_i, dst_i in enumerate(indep_perm):
+                inter[dst_i] = u[src_i]
+            p1 = 0
+            p2 = 0
+            for i in range(w):
+                p1 |= (u[i] ^ (u[i - 1] if i >= 1 else 0) ^ (u[i - 2] if i >= 2 else 0)) << i
+                p2 |= (inter[i] ^ (inter[i - 1] if i >= 1 else 0) ^ (inter[i - 2] if i >= 2 else 0)) << i
+            return msg | (p1 << w) | (p2 << (2 * w))
+
+        # Algebraic weight proof for d_min >= 5 when w >= 8 (and exact d_min == 4 for w=4):
+        # Any nonzero u gives wt(p1) >= 1 and wt(p2) >= 1, so wt(u) >= 3 implies wt(cw) >= 5.
+        low_wt_min = min(
+            popcount(indep_encode(1 << i)) for i in range(w)
+        )
+        for i in range(w):
+            for j in range(i + 1, w):
+                low_wt_min = min(low_wt_min, popcount(indep_encode((1 << i) ^ (1 << j))))
+        if w == 4:
+            for msg in range(1, 16):
+                low_wt_min = min(low_wt_min, popcount(indep_encode(msg)))
+            assert low_wt_min == 4
+        else:
+            assert low_wt_min >= 5
+
+        # Encode / linearity / clean roundtrip
+        mask = (1 << w) - 1
+        a = rng.getrandbits(w) & mask
+        b = rng.getrandbits(w) & mask
+        assert codec.encode(a) == indep_encode(a)
+        assert codec.encode(a ^ b) == (indep_encode(a) ^ indep_encode(b))
+        assert codec.decode(indep_encode(a)) == (a, 0, 0)
+
+        # Exhaustive 1-bit recovery across all w4..w128
+        msg = rng.getrandbits(w) & mask
+        cw = indep_encode(msg)
+        for p in range(n):
+            assert codec.decode(cw ^ (1 << p)) == (msg, 1, 1)
+
+        # 2-bit recovery: exhaustive on w4 (bounded detection) & w8, sampled on w16..w128
+        if w == 4:
+            for i, j in combinations(range(n), 2):
+                d_out, det, cor = codec.decode(cw ^ (1 << i) ^ (1 << j))
+                assert det == 1
+                assert not (cor == 1 and d_out != msg)
+        elif w == 8:
+            for i, j in combinations(range(n), 2):
+                assert codec.decode(cw ^ (1 << i) ^ (1 << j)) == (msg, 1, 1)
+        else:
+            for _ in range(120):
+                e_mask = sum(1 << p for p in rng.sample(range(n), 2))
+                assert codec.decode(cw ^ e_mask) == (msg, 1, 1)
+
+        # (t+1)-bit beyond-bound checks: always detected, never unflagged corruption
+        beyond_w = codec.t + 1
+        for _ in range(40):
+            m_b = rng.getrandbits(w) & mask
+            cw_b = indep_encode(m_b)
+            err_b = sum(1 << p for p in rng.sample(range(n), beyond_w))
+            rx_b = cw_b ^ err_b
+            d_out, det, cor = codec.decode(rx_b)
+            assert det == 1
+            if cor:
+                assert popcount(indep_encode(d_out) ^ rx_b) <= codec.t
+
+
 def main() -> None:
     t0 = time.time()
     test_rs_against_reedsolo()
@@ -739,6 +854,8 @@ def main() -> None:
     print("[PASS] Golay oracle validated against independent GF(2)[x] cyclic & d_min=7 checks (w4..w128)")
     test_polar_against_independent_algebra()
     print("[PASS] Polar oracle validated against independent Kronecker G_N & d_min checks (w4..w128)")
+    test_turbo_against_independent_algebra()
+    print("[PASS] Turbo oracle validated against independent conv(1+D+D^2) & d_min checks (w4..w128)")
     test_classic_oracles_against_linear_algebra()
     print("[PASS] Classic oracles (Parity, Hamming SEC, SECDED, CRC-8, Repetition) validated (w4..w128)")
     test_jsonl_corpus_spot_and_full_checks()

@@ -151,6 +151,32 @@
         #error "TEST_POLAR requires DATA_WIDTH in {4,8,16,32,64,128}"
     #endif
     #define TARGET_MODULE "polar_ecc"
+#elif defined(TEST_TURBO)
+    #if defined(TURBO_USE_WRAPPER)
+        #include "Vturbo_ecc.h"
+        #define DUT_CLASS Vturbo_ecc
+    #elif DATA_WIDTH == 4
+        #include "Vturbo_ecc_w4.h"
+        #define DUT_CLASS Vturbo_ecc_w4
+    #elif DATA_WIDTH == 8
+        #include "Vturbo_ecc_w8.h"
+        #define DUT_CLASS Vturbo_ecc_w8
+    #elif DATA_WIDTH == 16
+        #include "Vturbo_ecc_w16.h"
+        #define DUT_CLASS Vturbo_ecc_w16
+    #elif DATA_WIDTH == 32
+        #include "Vturbo_ecc_w32.h"
+        #define DUT_CLASS Vturbo_ecc_w32
+    #elif DATA_WIDTH == 64
+        #include "Vturbo_ecc_w64.h"
+        #define DUT_CLASS Vturbo_ecc_w64
+    #elif DATA_WIDTH == 128
+        #include "Vturbo_ecc_w128.h"
+        #define DUT_CLASS Vturbo_ecc_w128
+    #else
+        #error "TEST_TURBO requires DATA_WIDTH in {4,8,16,32,64,128}"
+    #endif
+    #define TARGET_MODULE "turbo_ecc"
 #else
     #include "Vparity_ecc.h"
     #define DUT_CLASS Vparity_ecc
@@ -186,6 +212,8 @@
     #define CODEWORD_USES_WIDE ((((DATA_WIDTH + 7) / 8) * 23) > 64)
 #elif defined(TEST_POLAR)
     #define CODEWORD_USES_WIDE (DATA_WIDTH > 32)
+#elif defined(TEST_TURBO)
+    #define CODEWORD_USES_WIDE ((3 * DATA_WIDTH) > 64)
 #else
     #define CALC_SEC_WIDTH(dw) \
         ((dw) <= 2 ? 5 : (dw) <= 4 ? 7 : (dw) <= 8 ? 12 : (dw) <= 16 ? 21 : \
@@ -408,9 +436,10 @@ static bool encode_until_valid(DUT_CLASS* dut, int* cycles_out) {
 }
 
 static bool decode_until_valid(DUT_CLASS* dut, int* cycles_out) {
-#if defined(TEST_BCH) && \
+#if defined(TEST_TURBO) || \
+    (defined(TEST_BCH) && \
     (DATA_WIDTH == 32 || DATA_WIDTH == 64 || DATA_WIDTH == 128 || \
-     (DATA_WIDTH == 16 && defined(BCH_FSM_DECODER)))
+     (DATA_WIDTH == 16 && defined(BCH_FSM_DECODER))))
     // FSM decoder: pulse decode_en once, then poll valid_out.
     return wait_for_valid(dut, dut->decode_en, true, DECODE_MAX_CYCLES, cycles_out);
 #else

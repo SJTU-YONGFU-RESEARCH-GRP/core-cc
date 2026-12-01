@@ -176,4 +176,16 @@ if [[ -f "$POLAR_DS" ]]; then
   echo
 fi
 
+TURBO_DS="$ROOT/dataset/core_cc_vectors_turbo_w${WIDTH}_$([[ ${WIDTH} -le 8 ]] && echo exhaust || echo crv).jsonl"
+if [[ -f "$TURBO_DS" ]]; then
+  echo "## Turbo(1+D+D^2)"
+  echo "[1] Universal driver + raw generated (expected FAIL: CC1-only + flags=0):"
+  run_univ_ds raw_llm_generated TEST_TURBO "turbo_ecc_w${WIDTH}" "$TURBO_DS" "-Wno-EOFNEWLINE" \
+    "$RAW/generated/turbo_ecc_w${WIDTH}.v"
+  echo "[2] Universal driver + golden repaired w${WIDTH}:"
+  run_univ_ds repaired_golden TEST_TURBO "turbo_ecc_w${WIDTH}" "$TURBO_DS" "-Wno-EOFNEWLINE" \
+    "$GOLD/generated/turbo_ecc_w${WIDTH}.v"
+  echo
+fi
+
 echo "Done."

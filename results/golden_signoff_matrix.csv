@@ -65,3 +65,9 @@ Polar,16,6108,"Clean + isolation + exhaustive 1/2-bit + 3/4-bit (d_min=8, t=3)",
 Polar,32,3810,"Clean + isolation + exhaustive 1/2-bit + 3/4-bit (d_min=8, t=3)",generated/polar_ecc_w32.v,PASS,core_cc_vectors_polar_w32_crv.jsonl
 Polar,64,3968,"Clean + isolation + 1-bit exhaust + CRV 2..8-bit (d_min=16, t=7)",generated/polar_ecc_w64.v,PASS,core_cc_vectors_polar_w64_crv.jsonl
 Polar,128,4206,"Clean + isolation + 1-bit exhaust + CRV 2..8-bit (d_min=16, t=7)",generated/polar_ecc_w128.v,PASS,core_cc_vectors_polar_w128_crv.jsonl
+Turbo,4,1184,"All clean + isolation + exhaustive 1/2/3-bit (d_min=4, t=1)",generated/turbo_ecc_w4.v,PASS,core_cc_vectors_turbo_w4_exhaust.jsonl
+Turbo,8,3892,"All clean + isolation + exhaustive 1/2/3-bit + 4-bit (d_min=5, t=2)",generated/turbo_ecc_w8.v,PASS,core_cc_vectors_turbo_w8_exhaust.jsonl
+Turbo,16,3368,"Clean + isolation + exhaustive 1/2-bit + 3/4-bit (d_min>=5, t=2)",generated/turbo_ecc_w16.v,PASS,core_cc_vectors_turbo_w16_crv.jsonl
+Turbo,32,5782,"Clean + isolation + exhaustive 1/2-bit + 3/4-bit (d_min>=5, t=2)",generated/turbo_ecc_w32.v,PASS,core_cc_vectors_turbo_w32_crv.jsonl
+Turbo,64,3024,"Clean + isolation + 1-bit exhaust + CRV 2/3/4-bit (d_min>=5, t=2)",generated/turbo_ecc_w64.v,PASS,core_cc_vectors_turbo_w64_crv.jsonl
+Turbo,128,3134,"Clean + isolation + 1-bit exhaust + CRV 2/3/4-bit (d_min>=5, t=2)",generated/turbo_ecc_w128.v,PASS,core_cc_vectors_turbo_w128_crv.jsonl

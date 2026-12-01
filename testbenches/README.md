@@ -9,7 +9,7 @@ bash testbenches/run_univ_golden_all.sh
 /usr/bin/python3 -m pytest -p no:cacheprovider -v scripts/validate_oracles.py
 ```
 
-Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, and BCH signoff (**68** Verilator suites; `252,541` total vector executions). Logs under `testbenches/.golden_all_logs/`.
+Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, Turbo, and BCH signoff (**74** Verilator suites; `272,925` total vector executions). Logs under `testbenches/.golden_all_logs/`.
 
 ### Classic ECC signoff (parity / Hamming SEC / SECDED)
 
@@ -151,6 +151,21 @@ bash testbenches/run_univ_golay_all.sh
 python3 src/generate_polar_repaired_verilog.py   # polar_ecc.v + w4..w128
 python3 dataset/gen_polar_all_vectors.py
 bash testbenches/run_univ_polar_all.sh
+```
+
+## Turbo ($1+D+D^2$, seed=42) golden (w4–w128, shared Max-Log-MAP SISO)
+
+| Width | Bound (`d_min`, `t`) | Dataset | Vectors |
+|-------|----------------------|---------|---------|
+| w4 | `(4, 1)` | `core_cc_vectors_turbo_w4_exhaust.jsonl` | 1,184 |
+| w8 | `(>=5, 2)` | `core_cc_vectors_turbo_w8_exhaust.jsonl` | 3,892 |
+| w16, w32 | `(>=5, 2)` | `core_cc_vectors_turbo_w{16,32}_crv.jsonl` | 3,368 / 5,782 |
+| w64, w128 | `(>=5, 2)` | `core_cc_vectors_turbo_w{64,128}_crv.jsonl` | 3,024 / 3,134 |
+
+```bash
+python3 src/generate_turbo_repaired_verilog.py   # turbo_ecc.v + w4..w128
+python3 dataset/gen_turbo_all_vectors.py
+bash testbenches/run_univ_turbo_all.sh
 ```
 
 ## Other ECC modules

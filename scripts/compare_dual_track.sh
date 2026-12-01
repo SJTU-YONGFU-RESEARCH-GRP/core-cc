@@ -108,6 +108,7 @@ for w in "${WIDTHS[@]}"; do
     run_bch "$track" "$w"
     run_gen_family "$track" TEST_GOLAY golay_ecc "$w" exhaust
     run_gen_family "$track" TEST_POLAR polar_ecc "$w" exhaust
+    run_gen_family "$track" TEST_TURBO turbo_ecc "$w" exhaust
   done
   echo "---"
 done

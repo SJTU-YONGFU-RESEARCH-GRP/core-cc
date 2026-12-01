@@ -92,6 +92,17 @@ def main() -> None:
         add(rows, "Polar", w, f"core_cc_vectors_polar_w{w}_crv.jsonl",
             "Clean + isolation + 1-bit exhaust + CRV 2..8-bit (d_min=16, t=7)", f"generated/polar_ecc_w{w}.v")
 
+    add(rows, "Turbo", 4, "core_cc_vectors_turbo_w4_exhaust.jsonl",
+        "All clean + isolation + exhaustive 1/2/3-bit (d_min=4, t=1)", "generated/turbo_ecc_w4.v")
+    add(rows, "Turbo", 8, "core_cc_vectors_turbo_w8_exhaust.jsonl",
+        "All clean + isolation + exhaustive 1/2/3-bit + 4-bit (d_min=5, t=2)", "generated/turbo_ecc_w8.v")
+    for w in (16, 32):
+        add(rows, "Turbo", w, f"core_cc_vectors_turbo_w{w}_crv.jsonl",
+            "Clean + isolation + exhaustive 1/2-bit + 3/4-bit (d_min>=5, t=2)", f"generated/turbo_ecc_w{w}.v")
+    for w in (64, 128):
+        add(rows, "Turbo", w, f"core_cc_vectors_turbo_w{w}_crv.jsonl",
+            "Clean + isolation + 1-bit exhaust + CRV 2/3/4-bit (d_min>=5, t=2)", f"generated/turbo_ecc_w{w}.v")
+
     unique = sum(
         r["vectors"] for r in rows
         if r["vectors"] is not None and r["module"] != "CRC (comb)"
