@@ -9,7 +9,7 @@ bash testbenches/run_univ_golden_all.sh
 /usr/bin/python3 -m pytest -p no:cacheprovider -v scripts/validate_oracles.py
 ```
 
-Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, Turbo, and BCH signoff (**74** Verilator suites; `272,925` total vector executions). Logs under `testbenches/.golden_all_logs/`.
+Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, Turbo, LDPC, and BCH signoff (**80** Verilator suites; `290,505` total vector executions). Logs under `testbenches/.golden_all_logs/`.
 
 ### Classic ECC signoff (parity / Hamming SEC / SECDED)
 
@@ -166,6 +166,21 @@ bash testbenches/run_univ_polar_all.sh
 python3 src/generate_turbo_repaired_verilog.py   # turbo_ecc.v + w4..w128
 python3 dataset/gen_turbo_all_vectors.py
 bash testbenches/run_univ_turbo_all.sh
+```
+
+## LDPC (Rate-1/2 Structured/QC-LDPC) golden (w4–w128, Layered NMS)
+
+| Width | Structure & Bound | Dataset | Vectors |
+|-------|-------------------|---------|---------|
+| w4 | `(8,4)` Ext-Hamming (`d_min=4, t=1`) | `core_cc_vectors_ldpc_w4_exhaust.jsonl` | 488 |
+| w8 | QC + dual wt-5 orbit (`d_min=5, t<=2`) | `core_cc_vectors_ldpc_w8_exhaust.jsonl` | 2,348 |
+| w16 | Sidon `(0,1,4)` + PEG (`c4=0, d_min=6`) | `core_cc_vectors_ldpc_w16_crv.jsonl` | 2,340 |
+| w32..w128 | `4x8` QC-LDPC (`c4=0`, 4 layers/sweep) | `core_cc_vectors_ldpc_w{32,64,128}_crv.jsonl` | 3,802 / 4,196 / 4,406 |
+
+```bash
+/usr/bin/python3 src/generate_ldpc_repaired_verilog.py   # ldpc_ecc.v + w4..w128
+/usr/bin/python3 dataset/gen_ldpc_all_vectors.py
+bash testbenches/run_univ_ldpc_all.sh
 ```
 
 ## Other ECC modules

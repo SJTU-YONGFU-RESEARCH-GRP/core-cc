@@ -188,4 +188,16 @@ if [[ -f "$TURBO_DS" ]]; then
   echo
 fi
 
+LDPC_DS="$ROOT/dataset/core_cc_vectors_ldpc_w${WIDTH}_$([[ ${WIDTH} -le 8 ]] && echo exhaust || echo crv).jsonl"
+if [[ -f "$LDPC_DS" ]]; then
+  echo "## LDPC(2W,W)"
+  echo "[1] Universal driver + raw generated (expected FAIL: clean flags=1 & broken bit-flip):"
+  run_univ_ds raw_llm_generated TEST_LDPC "ldpc_ecc_w${WIDTH}" "$LDPC_DS" "-Wno-EOFNEWLINE -Wno-WIDTH -Wno-DECLFILENAME" \
+    "$RAW/generated/ldpc_ecc_w${WIDTH}.v"
+  echo "[2] Universal driver + golden repaired w${WIDTH}:"
+  run_univ_ds repaired_golden TEST_LDPC "ldpc_ecc_w${WIDTH}" "$LDPC_DS" "-Wno-EOFNEWLINE" \
+    "$GOLD/generated/ldpc_ecc_w${WIDTH}.v"
+  echo
+fi
+
 echo "Done."

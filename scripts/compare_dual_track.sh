@@ -78,7 +78,7 @@ run_gen_family() {
     return
   fi
 
-  verilator -Wno-EOFNEWLINE -Wno-UNDRIVEN -Wno-DECLFILENAME --cc --exe --build -j 0 \
+  verilator -Wno-EOFNEWLINE -Wno-UNDRIVEN -Wno-DECLFILENAME -Wno-WIDTH --cc --exe --build -j 0 \
     --top-module "${mod}_w${width}" \
     "$vfile" "$TB/universal_driver.cpp" \
     -CFLAGS "-I${TB} -D${dut} -DDATA_WIDTH=${width}" \
@@ -109,6 +109,7 @@ for w in "${WIDTHS[@]}"; do
     run_gen_family "$track" TEST_GOLAY golay_ecc "$w" exhaust
     run_gen_family "$track" TEST_POLAR polar_ecc "$w" exhaust
     run_gen_family "$track" TEST_TURBO turbo_ecc "$w" exhaust
+    run_gen_family "$track" TEST_LDPC ldpc_ecc "$w" exhaust
   done
   echo "---"
 done

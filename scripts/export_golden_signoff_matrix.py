@@ -103,6 +103,18 @@ def main() -> None:
         add(rows, "Turbo", w, f"core_cc_vectors_turbo_w{w}_crv.jsonl",
             "Clean + isolation + 1-bit exhaust + CRV 2/3/4-bit (d_min>=5, t=2)", f"generated/turbo_ecc_w{w}.v")
 
+    add(rows, "LDPC", 4, "core_cc_vectors_ldpc_w4_exhaust.jsonl",
+        "All clean + isolation + exhaustive 1/2/3-bit (d_min=4, t=1)", "generated/ldpc_ecc_w4.v")
+    add(rows, "LDPC", 8, "core_cc_vectors_ldpc_w8_exhaust.jsonl",
+        "All clean + isolation + exhaustive 1/2/3-bit + 4-bit (d_min=5, t<=2)", "generated/ldpc_ecc_w8.v")
+    add(rows, "LDPC", 16, "core_cc_vectors_ldpc_w16_crv.jsonl",
+        "Clean + isolation + exhaustive 1/2-bit + CRV 3..5-bit (c4=0, d_min=6)", "generated/ldpc_ecc_w16.v")
+    add(rows, "LDPC", 32, "core_cc_vectors_ldpc_w32_crv.jsonl",
+        "Clean + isolation + exhaustive 1/2-bit + CRV 3..6-bit (4x8 QC, c4=0)", "generated/ldpc_ecc_w32.v")
+    for w, hi in ((64, 10), (128, 12)):
+        add(rows, "LDPC", w, f"core_cc_vectors_ldpc_w{w}_crv.jsonl",
+            f"Clean + isolation + 1-bit exhaust + CRV 2..{hi}-bit (4x8 QC, c4=0)", f"generated/ldpc_ecc_w{w}.v")
+
     unique = sum(
         r["vectors"] for r in rows
         if r["vectors"] is not None and r["module"] != "CRC (comb)"

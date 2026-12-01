@@ -71,3 +71,9 @@ Turbo,16,3368,"Clean + isolation + exhaustive 1/2-bit + 3/4-bit (d_min>=5, t=2)"
 Turbo,32,5782,"Clean + isolation + exhaustive 1/2-bit + 3/4-bit (d_min>=5, t=2)",generated/turbo_ecc_w32.v,PASS,core_cc_vectors_turbo_w32_crv.jsonl
 Turbo,64,3024,"Clean + isolation + 1-bit exhaust + CRV 2/3/4-bit (d_min>=5, t=2)",generated/turbo_ecc_w64.v,PASS,core_cc_vectors_turbo_w64_crv.jsonl
 Turbo,128,3134,"Clean + isolation + 1-bit exhaust + CRV 2/3/4-bit (d_min>=5, t=2)",generated/turbo_ecc_w128.v,PASS,core_cc_vectors_turbo_w128_crv.jsonl
+LDPC,4,488,"All clean + isolation + exhaustive 1/2/3-bit (d_min=4, t=1)",generated/ldpc_ecc_w4.v,PASS,core_cc_vectors_ldpc_w4_exhaust.jsonl
+LDPC,8,2348,"All clean + isolation + exhaustive 1/2/3-bit + 4-bit (d_min=5, t<=2)",generated/ldpc_ecc_w8.v,PASS,core_cc_vectors_ldpc_w8_exhaust.jsonl
+LDPC,16,2340,"Clean + isolation + exhaustive 1/2-bit + CRV 3..5-bit (c4=0, d_min=6)",generated/ldpc_ecc_w16.v,PASS,core_cc_vectors_ldpc_w16_crv.jsonl
+LDPC,32,3802,"Clean + isolation + exhaustive 1/2-bit + CRV 3..6-bit (4x8 QC, c4=0)",generated/ldpc_ecc_w32.v,PASS,core_cc_vectors_ldpc_w32_crv.jsonl
+LDPC,64,4196,"Clean + isolation + 1-bit exhaust + CRV 2..10-bit (4x8 QC, c4=0)",generated/ldpc_ecc_w64.v,PASS,core_cc_vectors_ldpc_w64_crv.jsonl
+LDPC,128,4406,"Clean + isolation + 1-bit exhaust + CRV 2..12-bit (4x8 QC, c4=0)",generated/ldpc_ecc_w128.v,PASS,core_cc_vectors_ldpc_w128_crv.jsonl

@@ -1,6 +1,6 @@
 # Repaired Golden RTL (Reference Track)
 
-Reconstructed reference RTL for the **10 verified ECC classes** (**11 implementation groups** across widths `4..128`) evaluated by `testbenches/universal_driver.cpp` against `dataset/*.jsonl`. See [`../../status.md`](../../status.md) for the reconciled matrix and evidence limits.
+Reconstructed reference RTL for the **11 verified ECC classes** (**12 implementation groups** across widths `4..128`) evaluated by `testbenches/universal_driver.cpp` against `dataset/*.jsonl`. See [`../../status.md`](../../status.md) for the reconciled matrix and evidence limits.
 
 | File | Fix summary |
 |------|-------------|
@@ -24,6 +24,8 @@ Reconstructed reference RTL for the **10 verified ECC classes** (**11 implementa
 | `generated/polar_ecc_w{4,8,16,32,64,128}.v` | Repaired Polar(2W,W) SC Min-Sum decoder + $G_N$ re-encode bounded-distance flags (`d_min=4..16, t=1..7`) — `src/generate_polar_repaired_verilog.py` |
 | `turbo_ecc.v` | Top-level `DATA_WIDTH` (`4..128`) wrapper over `generated/turbo_ecc_w*.v` |
 | `generated/turbo_ecc_w{4,8,16,32,64,128}.v` | Repaired Rate-1/3 Turbo(`1+D+D^2`, seed=42) shared 8-bit normalized Max-Log-MAP SISO (4 half-iter FSM) + re-encode bounded-distance flags (`t=1` for `w4`, `t=2` for `w8..w128`) — `src/generate_turbo_repaired_verilog.py` |
+| `ldpc_ecc.v` | Top-level `DATA_WIDTH` (`4..128`) wrapper over `generated/ldpc_ecc_w*.v` |
+| `generated/ldpc_ecc_w{4,8,16,32,64,128}.v` | Repaired Rate-1/2 Structured/QC-LDPC Layered Normalized Min-Sum (3/4) decoder + zero-syndrome & bounded-distance flags (`c4=0` for `w16..w128`, `4x8` QC layers for `w32..w128`) — `src/generate_ldpc_repaired_verilog.py` |
 
 ## Regenerate Generated RTL
 
@@ -37,11 +39,12 @@ python3 src/generate_rs_repaired_verilog.py    # reed_solomon_ecc_w4..w128
 python3 src/generate_golay_repaired_verilog.py # golay_ecc.v + golay_ecc_w4..w128
 python3 src/generate_polar_repaired_verilog.py # polar_ecc.v + polar_ecc_w4..w128
 python3 src/generate_turbo_repaired_verilog.py # turbo_ecc.v + turbo_ecc_w4..w128
+python3 src/generate_ldpc_repaired_verilog.py  # ldpc_ecc.v + ldpc_ecc_w4..w128
 ```
 
 ## Regression
 
-Full golden matrix (74 invocations across all 10 classes / 66 JSONL files):
+Full golden matrix (80 invocations across all 11 classes / 72 JSONL files):
 
 ```bash
 bash testbenches/run_univ_golden_all.sh
@@ -55,6 +58,7 @@ bash testbenches/run_univ_rs_all.sh              # RS w4..w32 exhaust, w64/w128 
 bash testbenches/run_univ_golay_all.sh           # Golay w4/w8 exhaust, w16..w128 CRV + wrapper w8/w128
 bash testbenches/run_univ_polar_all.sh           # Polar w4/w8 exhaust, w16..w128 CRV + wrapper w8/w128
 bash testbenches/run_univ_turbo_all.sh           # Turbo w4/w8 exhaust, w16..w128 CRV + wrapper w8/w128
+bash testbenches/run_univ_ldpc_all.sh            # LDPC w4/w8 exhaust, w16..w128 CRV + wrapper w8/w128
 bash testbenches/run_univ_bch_w4.sh              # BCH w4 exhaust (27)
 bash testbenches/run_univ_bch_w8.sh              # BCH w8 exhaust (35)
 bash testbenches/run_univ_bch_w16_lut.sh         # BCH w16 LUT exhaust (5041)
@@ -65,7 +69,7 @@ bash testbenches/run_univ_bch_w64.sh             # BCH w64 CRV (11678)
 bash testbenches/run_univ_bch_w128.sh            # BCH w128 CRV (36590)
 ```
 
-Python oracles live in `src/bch_codec.py`, `src/rs_codec.py`, `src/golay_codec.py`, `src/polar_codec.py`, `src/turbo_codec.py`, and `dataset/generate_vectors.py`.
+Python oracles live in `src/bch_codec.py`, `src/rs_codec.py`, `src/golay_codec.py`, `src/polar_codec.py`, `src/turbo_codec.py`, `src/ldpc_codec.py`, and `dataset/generate_vectors.py`.
 
 `verilogs/repaired_golden/` is the self-contained active source of truth for the `run_univ_*.sh` regression track (legacy `run_all.sh` / 26-ECC scripts read root `verilogs/`, which also retains unverified/raw modules outside this track).
 

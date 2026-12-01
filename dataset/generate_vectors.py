@@ -1425,32 +1425,26 @@ class ECCDatasetGenerator:
     print(f"[Polar w{width}] total {count} vectors (cw={n}b, d_min={codec.d_min}, t={codec.t})")
     return count
 
-  def generate_turbo_vectors(self, width: int) -> int:
-    """Generate exhaustive (w4..w32 1..2b) or CRV (w64/w128) Rate-1/3 Turbo vectors."""
-    from turbo_codec import TurboCodec  # noqa: E402
-
-    # (clean_count_or_None, poison_cnt, exhaust_tiers=[(wt, reps)...], rand_tiers={wt: cnt})
-    cfg_map = {
-        4: (None, 8, [(1, 16), (2, 8), (3, 2)], {}),
-        8: (None, 16, [(1, 8), (2, 4), (3, 1)], {4: 300}),
-        16: (100, 20, [(1, 4), (2, 2)], {3: 500, 4: 300}),
-        32: (200, 30, [(1, 2), (2, 1)], {3: 500, 4: 300}),
-        64: (300, 40, [(1, 2)], {2: 1500, 3: 500, 4: 300}),
-        128: (400, 50, [(1, 1)], {2: 1500, 3: 500, 4: 300}),
-    }
-    if width not in cfg_map:
-      raise ValueError(f"Unsupported Turbo width: {width}")
-
-    codec = TurboCodec.for_width(width)
+  def _emit_codec_corpus(
+      self,
+      module: str,
+      label_prefix: str,
+      width: int,
+      codec: object,
+      clean_target: Optional[int],
+      num_poison: int,
+      tier_cfg: list,
+      rand_tiers: dict,
+  ) -> int:
+    """Shared clean + Case-2 isolation + exhaustive + CRV emitter for codecs implementing encode/decode."""
     n = codec.n
     mask = (1 << width) - 1
     count = 0
-    clean_target, num_poison, tier_cfg, rand_tiers = cfg_map[width]
 
     def emit(data: int, cw_err: int, desc: str) -> None:
       nonlocal count
       d_out, det, cor = codec.decode(cw_err)
-      self.add_vector("turbo_ecc", width, n, data, cw_err, d_out, det, cor, desc)
+      self.add_vector(module, width, n, data, cw_err, d_out, det, cor, desc)
       count += 1
 
     corners = [
@@ -1469,7 +1463,7 @@ class ECCDatasetGenerator:
 
     for i, d in enumerate(clean):
       d &= mask
-      emit(d, codec.encode(d), f"w{width} [Turbo Clean] {i}")
+      emit(d, codec.encode(d), f"w{width} [{label_prefix} Clean] {i}")
 
     for i in range(num_poison):
       d = random.getrandbits(width) & mask
@@ -1479,8 +1473,8 @@ class ECCDatasetGenerator:
         cw ^= 1 << (i % n)
       d_out, det, cor = codec.decode(cw)
       self.add_vector(
-          "turbo_ecc", width, n, poison, cw, d_out, det, cor,
-          f"w{width} [Turbo Case 2 Isolation] {i}",
+          module, width, n, poison, cw, d_out, det, cor,
+          f"w{width} [{label_prefix} Case 2 Isolation] {i}",
       )
       count += 1
 
@@ -1494,16 +1488,56 @@ class ECCDatasetGenerator:
         for comb in combinations(range(n), ew):
           err_mask = sum(1 << p for p in comb)
           pos_desc = ",".join(str(p) for p in comb)
-          emit(d, cw ^ err_mask, f"w{width} [Turbo Exhaustive {ew}-Bit] p{r_idx} pos {pos_desc}")
+          emit(d, cw ^ err_mask, f"w{width} [{label_prefix} Exhaustive {ew}-Bit] p{r_idx} pos {pos_desc}")
 
     for ew, n_trials in rand_tiers.items():
       for i in range(n_trials):
         d = random.getrandbits(width) & mask
         cw = codec.encode(d)
         err_mask = sum(1 << p for p in random.sample(range(n), ew))
-        emit(d, cw ^ err_mask, f"w{width} [Turbo CRV {ew}-Bit] {i}")
+        emit(d, cw ^ err_mask, f"w{width} [{label_prefix} CRV {ew}-Bit] {i}")
 
-    print(f"[Turbo w{width}] total {count} vectors (cw={n}b, t={codec.t})")
+    return count
+
+  def generate_turbo_vectors(self, width: int) -> int:
+    """Generate exhaustive (w4..w32 1..2b) or CRV (w64/w128) Rate-1/3 Turbo vectors."""
+    from turbo_codec import TurboCodec  # noqa: E402
+
+    # (clean_count_or_None, poison_cnt, exhaust_tiers=[(wt, reps)...], rand_tiers={wt: cnt})
+    cfg_map = {
+        4: (None, 8, [(1, 16), (2, 8), (3, 2)], {}),
+        8: (None, 16, [(1, 8), (2, 4), (3, 1)], {4: 300}),
+        16: (100, 20, [(1, 4), (2, 2)], {3: 500, 4: 300}),
+        32: (200, 30, [(1, 2), (2, 1)], {3: 500, 4: 300}),
+        64: (300, 40, [(1, 2)], {2: 1500, 3: 500, 4: 300}),
+        128: (400, 50, [(1, 1)], {2: 1500, 3: 500, 4: 300}),
+    }
+    if width not in cfg_map:
+      raise ValueError(f"Unsupported Turbo width: {width}")
+
+    codec = TurboCodec.for_width(width)
+    count = self._emit_codec_corpus("turbo_ecc", "Turbo", width, codec, *cfg_map[width])
+    print(f"[Turbo w{width}] total {count} vectors (cw={codec.n}b, t={codec.t})")
+    return count
+
+  def generate_ldpc_vectors(self, width: int) -> int:
+    """Generate exhaustive (w4/w8/w16/w32 1..2b) or CRV (w64/w128) Rate-1/2 LDPC vectors."""
+    from ldpc_codec import LdpcCodec  # noqa: E402
+
+    cfg_map = {
+        4: (None, 8, [(1, 16), (2, 8), (3, 2)], {}),
+        8: (None, 16, [(1, 16), (2, 8), (3, 1)], {4: 300}),
+        16: (100, 20, [(1, 4), (2, 2)], {3: 500, 4: 300, 5: 300}),
+        32: (200, 30, [(1, 4), (2, 1)], {3: 500, 4: 500, 6: 300}),
+        64: (300, 40, [(1, 2)], {2: 1000, 3: 800, 4: 600, 6: 500, 8: 400, 10: 300}),
+        128: (400, 50, [(1, 1)], {2: 1000, 3: 800, 4: 600, 6: 500, 8: 500, 12: 300}),
+    }
+    if width not in cfg_map:
+      raise ValueError(f"Unsupported LDPC width: {width}")
+
+    codec = LdpcCodec.for_width(width)
+    count = self._emit_codec_corpus("ldpc_ecc", "LDPC", width, codec, *cfg_map[width])
+    print(f"[LDPC w{width}] total {count} vectors (cw={codec.n}b, t_accept={codec.t_accept})")
     return count
 
   def generate_bch_w32_crv(self, num_random_per_tier: int = 1000) -> None:

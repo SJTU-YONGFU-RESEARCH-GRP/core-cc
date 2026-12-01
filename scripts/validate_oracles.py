@@ -39,6 +39,7 @@ from bch_codec import BCH_CONFIGS, BCHCodec  # noqa: E402
 from generate_bch_verilog import get_bch_generator_poly  # noqa: E402
 from generate_vectors import ECCDatasetGenerator  # noqa: E402
 from golay_codec import GOLAY_POLY, GolayCodec  # noqa: E402
+from ldpc_codec import LdpcCodec  # noqa: E402
 from polar_codec import PolarCodec  # noqa: E402
 from rs_codec import RSCodec  # noqa: E402
 from turbo_codec import TurboCodec  # noqa: E402
@@ -477,6 +478,33 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
     matrix_path = ROOT / "results" / "golden_signoff_matrix.csv"
     seen_files = set()
     checked_records = 0
+    golay_cache = {w: GolayCodec.for_width(w) for w in WIDTHS}
+    polar_cache = {w: PolarCodec.for_width(w) for w in WIDTHS}
+    turbo_cache = {w: TurboCodec.for_width(w) for w in WIDTHS}
+    ldpc_cache = {w: LdpcCodec.for_width(w) for w in WIDTHS}
+    ldpc_hmasks = {
+        w: [sum(bit << c for c, bit in enumerate(row)) for row in ldpc_cache[w].H_base]
+        for w in WIDTHS
+    }
+    turbo_perm_cache = {}
+    for w in WIDTHS:
+        rng_p = random.Random(42)
+        p_idxs = list(range(w))
+        rng_p.shuffle(p_idxs)
+        turbo_perm_cache[w] = p_idxs
+    polar_gen_cache = {}
+    for w in WIDTHS:
+        n_p = 2 * w
+        ranked = sorted(((i, bin(i).count("1"), i) for i in range(n_p)), key=lambda x: (x[1], x[2]))
+        info_idxs = sorted(x[0] for x in ranked[-w:])
+        gen_rows = []
+        for r_idx in info_idxs:
+            rm = 0
+            for c in range(n_p):
+                if (c & r_idx) == c:
+                    rm |= 1 << c
+            gen_rows.append(rm)
+        polar_gen_cache[w] = gen_rows
 
     with matrix_path.open(encoding="utf-8") as f:
         for row in csv.DictReader(f):
@@ -600,25 +628,19 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
                         assert cw == indep_cw, f"Golay clean encode mismatch in {ds}:{idx+1}"
                         checked_records += 1
                     elif dw in (4, 8) or (idx % 20 == 0):
-                        assert GolayCodec.for_width(dw).decode(cw) == (exp_d, exp_det, exp_cor), (
+                        assert golay_cache[dw].decode(cw) == (exp_d, exp_det, exp_cor), (
                             f"Golay decode mismatch in {ds}:{idx+1}"
                         )
                         checked_records += 1
 
                 elif mod == "polar_ecc":
-                    codec = PolarCodec.for_width(dw)
+                    codec = polar_cache[dw]
                     # Check 100% of clean encodings via independent Kronecker G_N generator rows
                     if exp_det == 0 and exp_cor == 0 and d == exp_d and "Isolation" not in r["test_case"]:
-                        n_p = 2 * dw
-                        ranked = sorted(((i, bin(i).count("1"), i) for i in range(n_p)), key=lambda x: (x[1], x[2]))
-                        info_idxs = sorted(x[0] for x in ranked[-dw:])
                         indep_cw = 0
-                        for bit_i, r_idx in enumerate(info_idxs):
+                        for bit_i, rm in enumerate(polar_gen_cache[dw]):
                             if (d >> bit_i) & 1:
-                                # Row r_idx of G_N = F^{\otimes n} has 1 at col c iff (c & r_idx) == c
-                                for c in range(n_p):
-                                    if (c & r_idx) == c:
-                                        indep_cw ^= 1 << c
+                                indep_cw ^= rm
                         assert cw == indep_cw, f"Polar clean encode mismatch in {ds}:{idx+1}"
                         checked_records += 1
                     elif dw in (4, 8) or (idx % 20 == 0):
@@ -628,12 +650,10 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
                         checked_records += 1
 
                 elif mod == "turbo_ecc":
-                    codec = TurboCodec.for_width(dw)
+                    codec = turbo_cache[dw]
                     # Check 100% of clean encodings via independent (1+D+D^2) + seed-42 perm
                     if exp_det == 0 and exp_cor == 0 and d == exp_d and "Isolation" not in r["test_case"]:
-                        r_perm = random.Random(42)
-                        p_idxs = list(range(dw))
-                        r_perm.shuffle(p_idxs)
+                        p_idxs = turbo_perm_cache[dw]
                         u_bits = [(d >> i) & 1 for i in range(dw)]
                         inter = [0] * dw
                         for src_i, dst_i in enumerate(p_idxs):
@@ -652,6 +672,23 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
                     elif dw in (4, 8) or (idx % 20 == 0):
                         assert codec.decode(cw) == (exp_d, exp_det, exp_cor), (
                             f"Turbo decode mismatch in {ds}:{idx+1}"
+                        )
+                        checked_records += 1
+
+                elif mod == "ldpc_ecc":
+                    codec = ldpc_cache[dw]
+                    # Check 100% of clean encodings directly against H_base * cw^T == 0 & systematic low bits
+                    if exp_det == 0 and exp_cor == 0 and d == exp_d and "Isolation" not in r["test_case"]:
+                        assert (cw & ((1 << dw) - 1)) == d, f"LDPC non-systematic data in {ds}:{idx+1}"
+                        for row_idx, h_mask in enumerate(ldpc_hmasks[dw]):
+                            assert (popcount(cw & h_mask) & 1) == 0, (
+                                f"LDPC H_base syndrome nonzero at row {row_idx} in {ds}:{idx+1}"
+                            )
+                        assert cw == codec.encode(d), f"LDPC clean encode mismatch in {ds}:{idx+1}"
+                        checked_records += 1
+                    elif dw in (4, 8) or (idx % 20 == 0):
+                        assert codec.decode(cw) == (exp_d, exp_det, exp_cor), (
+                            f"LDPC decode mismatch in {ds}:{idx+1}"
                         )
                         checked_records += 1
 
@@ -844,6 +881,105 @@ def test_turbo_against_independent_algebra() -> None:
                 assert popcount(indep_encode(d_out) ^ rx_b) <= codec.t
 
 
+def test_ldpc_against_independent_algebra() -> None:
+    """Validate LdpcCodec (w4..w128) against independent GF(2) nullspace, girth-6, & distance checks."""
+    rng = random.Random(6006)
+    expected_t = {4: 1, 8: 2, 16: 3, 32: 4, 64: 8, 128: 10}
+
+    def indep_invert_gf2(M: List[List[int]]) -> List[List[int]]:
+        m = len(M)
+        aug = [row[:] + [1 if i == j else 0 for j in range(m)] for i, row in enumerate(M)]
+        for col in range(m):
+            piv = next(r for r in range(col, m) if aug[r][col])
+            aug[col], aug[piv] = aug[piv], aug[col]
+            for r in range(m):
+                if r != col and aug[r][col]:
+                    for j in range(m * 2):
+                        aug[r][j] ^= aug[col][j]
+        return [row[m:] for row in aug]
+
+    for w in WIDTHS:
+        n = 2 * w
+        codec = LdpcCodec.for_width(w)
+        assert codec.n == n and codec.k == w and codec.t_accept == expected_t[w]
+
+        # 1. Independent systematic generator check G = [I_w | P^T] from H_base = [H_d | H_p]
+        hp_inv = indep_invert_gf2([row[w:] for row in codec.H_base])
+        for u_bit in range(w):
+            p_vec = 0
+            for r in range(w):
+                bit = 0
+                for t in range(w):
+                    bit ^= hp_inv[r][t] & codec.H_base[t][u_bit]
+                p_vec |= bit << r
+            indep_cw = (1 << u_bit) | (p_vec << w)
+            assert codec.encode(1 << u_bit) == indep_cw
+            for row_dec in codec.H_dec:
+                h_mask = sum(b << c for c, b in enumerate(row_dec))
+                assert (popcount(indep_cw & h_mask) & 1) == 0
+
+        # 2. Independent zero-4-cycle verification for w16..w128
+        if w >= 16:
+            row_masks = [sum(b << c for c, b in enumerate(row)) for row in codec.H_dec]
+            for i in range(len(row_masks)):
+                for j in range(i + 1, len(row_masks)):
+                    assert popcount(row_masks[i] & row_masks[j]) <= 1, f"Unexpected 4-cycle at w={w}"
+
+        # 3. Distance checks (exact for w4/w8/w16, weight-1/2 exhaustive for w32..w128)
+        g_ints = [codec.encode(1 << i) for i in range(w)]
+        if w <= 16:
+            min_cw = n
+            cw_acc = 0
+            for step in range(1, 1 << w):
+                lsb = (step & -step).bit_length() - 1
+                cw_acc ^= g_ints[lsb]
+                min_cw = min(min_cw, popcount(cw_acc))
+            assert min_cw == codec.d_min_lb
+        else:
+            min_cw = min(popcount(g) for g in g_ints)
+            for i, j in combinations(range(w), 2):
+                min_cw = min(min_cw, popcount(g_ints[i] ^ g_ints[j]))
+            assert min_cw >= codec.d_min_lb
+
+        # 4. Linearity, clean roundtrip, exhaustive 1-bit recovery, 2-bit / beyond-bound safety
+        mask = (1 << w) - 1
+        a, b = rng.getrandbits(w) & mask, rng.getrandbits(w) & mask
+        assert codec.encode(a ^ b) == (codec.encode(a) ^ codec.encode(b))
+        assert codec.decode(codec.encode(a)) == (a, 0, 0)
+
+        msg = rng.getrandbits(w) & mask
+        cw = codec.encode(msg)
+        for p in range(n):
+            assert codec.decode(cw ^ (1 << p)) == (msg, 1, 1)
+
+        if w == 4:
+            for i, j in combinations(range(n), 2):
+                assert codec.decode(cw ^ (1 << i) ^ (1 << j))[1:3] == (1, 0)
+        elif w == 8:
+            for i, j in combinations(range(n), 2):
+                d_out, det, cor = codec.decode(cw ^ (1 << i) ^ (1 << j))
+                assert det == 1 and (not cor or d_out == msg)
+        elif w == 16:
+            for i, j in combinations(range(n), 2):
+                assert codec.decode(cw ^ (1 << i) ^ (1 << j)) == (msg, 1, 1)
+        else:
+            for _ in range(100):
+                e_mask = sum(1 << p for p in rng.sample(range(n), 2))
+                assert codec.decode(cw ^ e_mask) == (msg, 1, 1)
+
+        # Uncorrectable / bounded-distance consistency
+        for _ in range(40):
+            m_b = rng.getrandbits(w) & mask
+            cw_b = codec.encode(m_b)
+            ew = min(n - 1, codec.d_min_lb + 1)
+            err_b = sum(1 << p for p in rng.sample(range(n), ew))
+            rx_b = cw_b ^ err_b
+            d_out, det, cor = codec.decode(rx_b)
+            assert det == 1
+            if cor:
+                assert 1 <= popcount(codec.encode(d_out) ^ rx_b) <= codec.t_accept
+
+
 def main() -> None:
     t0 = time.time()
     test_rs_against_reedsolo()
@@ -856,6 +992,8 @@ def main() -> None:
     print("[PASS] Polar oracle validated against independent Kronecker G_N & d_min checks (w4..w128)")
     test_turbo_against_independent_algebra()
     print("[PASS] Turbo oracle validated against independent conv(1+D+D^2) & d_min checks (w4..w128)")
+    test_ldpc_against_independent_algebra()
+    print("[PASS] LDPC oracle validated against GF(2) nullspace, c4=0, & exact/bounded distance checks (w4..w128)")
     test_classic_oracles_against_linear_algebra()
     print("[PASS] Classic oracles (Parity, Hamming SEC, SECDED, CRC-8, Repetition) validated (w4..w128)")
     test_jsonl_corpus_spot_and_full_checks()
