@@ -99,6 +99,32 @@
         #define DUT_CLASS Vreed_solomon_ecc_w32
     #endif
     #define TARGET_MODULE "reed_solomon_ecc"
+#elif defined(TEST_GOLAY)
+    #if defined(GOLAY_USE_WRAPPER)
+        #include "Vgolay_ecc.h"
+        #define DUT_CLASS Vgolay_ecc
+    #elif DATA_WIDTH == 4
+        #include "Vgolay_ecc_w4.h"
+        #define DUT_CLASS Vgolay_ecc_w4
+    #elif DATA_WIDTH == 8
+        #include "Vgolay_ecc_w8.h"
+        #define DUT_CLASS Vgolay_ecc_w8
+    #elif DATA_WIDTH == 16
+        #include "Vgolay_ecc_w16.h"
+        #define DUT_CLASS Vgolay_ecc_w16
+    #elif DATA_WIDTH == 32
+        #include "Vgolay_ecc_w32.h"
+        #define DUT_CLASS Vgolay_ecc_w32
+    #elif DATA_WIDTH == 64
+        #include "Vgolay_ecc_w64.h"
+        #define DUT_CLASS Vgolay_ecc_w64
+    #elif DATA_WIDTH == 128
+        #include "Vgolay_ecc_w128.h"
+        #define DUT_CLASS Vgolay_ecc_w128
+    #else
+        #error "TEST_GOLAY requires DATA_WIDTH in {4,8,16,32,64,128}"
+    #endif
+    #define TARGET_MODULE "golay_ecc"
 #else
     #include "Vparity_ecc.h"
     #define DUT_CLASS Vparity_ecc
@@ -130,6 +156,8 @@
     #endif
 #elif defined(TEST_RS)
     #define CODEWORD_USES_WIDE (DATA_WIDTH > 32)
+#elif defined(TEST_GOLAY)
+    #define CODEWORD_USES_WIDE ((((DATA_WIDTH + 7) / 8) * 23) > 64)
 #else
     #define CALC_SEC_WIDTH(dw) \
         ((dw) <= 2 ? 5 : (dw) <= 4 ? 7 : (dw) <= 8 ? 12 : (dw) <= 16 ? 21 : \

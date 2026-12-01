@@ -1182,6 +1182,146 @@ class ECCDatasetGenerator:
 
     print(f"[RS CRV w{width}] total {count} vectors")
 
+  def _add_golay_batch(
+      self,
+      codec,
+      width: int,
+      clean_payloads: list,
+      num_poison: int,
+      exhaustive_1bit: bool,
+      exhaustive_2bit: bool,
+      exhaustive_3bit: bool,
+      rand_2bit: int,
+      rand_3bit: int,
+      rand_multiblock: int,
+  ) -> int:
+    cw_width = codec.n
+    n = codec.n
+    mask = (1 << width) - 1
+    count = 0
+
+    def emit(data: int, cw_err: int, desc: str) -> None:
+      nonlocal count
+      d_out, det, cor = codec.decode(cw_err)
+      self.add_vector("golay_ecc", width, cw_width, data, cw_err, d_out, det, cor, desc)
+      count += 1
+
+    for i, d in enumerate(clean_payloads):
+      d &= mask
+      emit(d, codec.encode(d), f"w{width} [Golay Clean] {i}")
+
+    for i in range(num_poison):
+      d = random.getrandbits(width) & mask
+      poison = d ^ mask ^ (1 if width >= 2 else 0)
+      cw = codec.encode(d)
+      if i % 2 == 1:
+        cw ^= 1 << (i % n)
+      d_out, det, cor = codec.decode(cw)
+      self.add_vector(
+          "golay_ecc", width, cw_width, poison, cw, d_out, det, cor,
+          f"w{width} [Golay Case 2 Isolation] {i}",
+      )
+      count += 1
+
+    base_d = clean_payloads[0] if len(clean_payloads) < 2 else (0xA5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5 & mask)
+    base_cw = codec.encode(base_d)
+
+    if exhaustive_1bit:
+      for b in range(n):
+        emit(base_d, base_cw ^ (1 << b), f"w{width} [Golay Exhaustive 1-Bit] pos {b}")
+
+    if exhaustive_2bit:
+      for b1, b2 in combinations(range(n), 2):
+        emit(base_d, base_cw ^ (1 << b1) ^ (1 << b2), f"w{width} [Golay Exhaustive 2-Bit] {b1},{b2}")
+    elif codec.num_blocks > 1:
+      for blk in range(codec.num_blocks):
+        off = blk * 23
+        for b1, b2 in combinations(range(off, off + 23), 2):
+          emit(base_d, base_cw ^ (1 << b1) ^ (1 << b2), f"w{width} [Golay Blk{blk} 2-Bit] {b1},{b2}")
+
+    if exhaustive_3bit:
+      for b1, b2, b3 in combinations(range(n), 3):
+        emit(
+            base_d,
+            base_cw ^ (1 << b1) ^ (1 << b2) ^ (1 << b3),
+            f"w{width} [Golay Exhaustive 3-Bit] {b1},{b2},{b3}",
+        )
+
+    for i in range(rand_2bit):
+      d = random.getrandbits(width) & mask
+      cw = codec.encode(d)
+      p1, p2 = random.sample(range(n), 2)
+      emit(d, cw ^ (1 << p1) ^ (1 << p2), f"w{width} [Golay CRV 2-Bit] {i}")
+
+    for i in range(rand_3bit):
+      d = random.getrandbits(width) & mask
+      cw = codec.encode(d)
+      p1, p2, p3 = random.sample(range(n), 3)
+      emit(d, cw ^ (1 << p1) ^ (1 << p2) ^ (1 << p3), f"w{width} [Golay CRV 3-Bit] {i}")
+
+    if codec.num_blocks > 1 and rand_multiblock > 0:
+      # Stress multi-block correction: inject 1..3 errors in several blocks simultaneously
+      for i in range(rand_multiblock):
+        d = random.getrandbits(width) & mask
+        cw = codec.encode(d)
+        err_mask = 0
+        for blk in range(codec.num_blocks):
+          if (i % 2 == 0) or random.random() < 0.7:
+            k_blk = random.randint(1, 3)
+            for b in random.sample(range(blk * 23, (blk + 1) * 23), k_blk):
+              err_mask |= 1 << b
+        if err_mask == 0:
+          err_mask = 1
+        emit(d, cw ^ err_mask, f"w{width} [Golay Multi-Block <=3/blk] {i}")
+
+    return count
+
+  def generate_golay_vectors(self, width: int) -> int:
+    """Generate exhaustive (w4/w8) or CRV (w16..w128) Golay(23,12) test vectors."""
+    from golay_codec import GolayCodec  # noqa: E402
+
+    codec = GolayCodec.for_width(width)
+    mask = (1 << width) - 1
+    corners = [
+        0,
+        mask,
+        0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA & mask,
+        0x55555555555555555555555555555555 & mask,
+        *((1 << b) for b in range(width)),
+    ]
+
+    if width == 4:
+      clean = list(range(16))
+      total = self._add_golay_batch(codec, width, clean, 8, True, True, True, 0, 0, 0)
+    elif width == 8:
+      clean = list(range(256))
+      total = self._add_golay_batch(codec, width, clean, 16, True, True, True, 0, 23, 0)
+    elif width == 16:
+      clean = list(dict.fromkeys(corners))
+      while len(clean) < 100:
+        clean.append(random.getrandbits(width) & mask)
+      total = self._add_golay_batch(codec, width, clean, 20, True, True, False, 0, 500, 500)
+    elif width == 32:
+      clean = list(dict.fromkeys(corners))
+      while len(clean) < 200:
+        clean.append(random.getrandbits(width) & mask)
+      total = self._add_golay_batch(codec, width, clean, 30, True, True, False, 0, 500, 500)
+    elif width == 64:
+      clean = list(dict.fromkeys(corners))
+      while len(clean) < 300:
+        clean.append(random.getrandbits(width) & mask)
+      total = self._add_golay_batch(codec, width, clean, 40, True, False, False, 1000, 1000, 600)
+    elif width == 128:
+      clean = list(dict.fromkeys(corners))
+      while len(clean) < 400:
+        clean.append(random.getrandbits(width) & mask)
+      total = self._add_golay_batch(codec, width, clean, 50, True, False, False, 1500, 1500, 800)
+    else:
+      raise ValueError(f"Unsupported Golay width: {width}")
+
+    print(f"[Golay w{width}] total {total} vectors (cw={codec.n}b)")
+    return total
+
   def generate_bch_w32_crv(self, num_random_per_tier: int = 1000) -> None:
     """Backward-compatible wrapper."""
     self.generate_bch_large_crv(32, num_random_per_tier=num_random_per_tier)

@@ -53,3 +53,9 @@ RS,16,41,Clean + 1/2-byte exhaustive (t=2),generated/reed_solomon_ecc_w16.v,PASS
 RS,32,56,Clean + 1/2-byte exhaustive (t=2),generated/reed_solomon_ecc_w32.v,PASS,core_cc_vectors_rs_w32_exhaust.jsonl
 RS,64,2378,Clean + 1/2-byte + random 3-byte,generated/reed_solomon_ecc_w64.v,PASS,core_cc_vectors_rs_w64_crv.jsonl
 RS,128,3010,Clean + 1/2-byte + random 3-byte,generated/reed_solomon_ecc_w128.v,PASS,core_cc_vectors_rs_w128_crv.jsonl
+Golay,4,2071,Clean + isolation + exhaustive 1/2/3-bit (t=3),generated/golay_ecc_w4.v,PASS,core_cc_vectors_golay_w4_exhaust.jsonl
+Golay,8,2342,Clean + isolation + exhaustive 1/2/3-bit (t=3),generated/golay_ecc_w8.v,PASS,core_cc_vectors_golay_w8_exhaust.jsonl
+Golay,16,2201,Clean + isolation + 1/2/3-bit + multi-block <=3/blk,generated/golay_ecc_w16.v,PASS,core_cc_vectors_golay_w16_crv.jsonl
+Golay,32,5508,Clean + isolation + 1/2/3-bit + multi-block <=3/blk,generated/golay_ecc_w32.v,PASS,core_cc_vectors_golay_w32_crv.jsonl
+Golay,64,5148,Clean + isolation + 1/2/3-bit + multi-block <=3/blk,generated/golay_ecc_w64.v,PASS,core_cc_vectors_golay_w64_crv.jsonl
+Golay,128,8666,Clean + isolation + 1/2/3-bit + multi-block <=3/blk,generated/golay_ecc_w128.v,PASS,core_cc_vectors_golay_w128_crv.jsonl

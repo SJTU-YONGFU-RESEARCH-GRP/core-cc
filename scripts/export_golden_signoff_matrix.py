@@ -76,6 +76,12 @@ def main() -> None:
     for w in (64, 128):
         add(rows, "RS", w, f"core_cc_vectors_rs_w{w}_crv.jsonl",
             "Clean + 1/2-byte + random 3-byte", f"generated/reed_solomon_ecc_w{w}.v")
+    for w in (4, 8):
+        add(rows, "Golay", w, f"core_cc_vectors_golay_w{w}_exhaust.jsonl",
+            "Clean + isolation + exhaustive 1/2/3-bit (t=3)", f"generated/golay_ecc_w{w}.v")
+    for w in (16, 32, 64, 128):
+        add(rows, "Golay", w, f"core_cc_vectors_golay_w{w}_crv.jsonl",
+            "Clean + isolation + 1/2/3-bit + multi-block <=3/blk", f"generated/golay_ecc_w{w}.v")
 
     unique = sum(
         r["vectors"] for r in rows

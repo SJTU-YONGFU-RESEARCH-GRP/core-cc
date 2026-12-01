@@ -38,6 +38,7 @@ for p in (str(SRC_DIR), str(DATASET_DIR)):
 from bch_codec import BCH_CONFIGS, BCHCodec  # noqa: E402
 from generate_bch_verilog import get_bch_generator_poly  # noqa: E402
 from generate_vectors import ECCDatasetGenerator  # noqa: E402
+from golay_codec import GOLAY_POLY, GolayCodec  # noqa: E402
 from rs_codec import RSCodec  # noqa: E402
 
 WIDTHS = (4, 8, 16, 32, 64, 128)
@@ -583,7 +584,68 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
                             assert ECCDatasetGenerator.repetition_decode(cw, dw, rf) == (exp_d, exp_det, exp_cor)
                             checked_records += 1
 
+                elif mod == "golay_ecc":
+                    # Check 100% of w4/w8 & clean records against pure GF(2)[x] mod 0xC75 + GolayCodec
+                    num_blk = (dw + 7) // 8
+                    if exp_det == 0 and exp_cor == 0 and d == exp_d and "Isolation" not in r["test_case"]:
+                        indep_cw = 0
+                        for blk in range(num_blk):
+                            shift = blk * 8
+                            rem_bits = min(8, dw - shift)
+                            chunk = (d >> shift) & ((1 << rem_bits) - 1)
+                            _, syn = gf2_poly_divmod(chunk << 11, GOLAY_POLY)
+                            indep_cw |= ((chunk << 11) | syn) << (blk * 23)
+                        assert cw == indep_cw, f"Golay clean encode mismatch in {ds}:{idx+1}"
+                        checked_records += 1
+                    elif dw in (4, 8) or (idx % 20 == 0):
+                        assert GolayCodec.for_width(dw).decode(cw) == (exp_d, exp_det, exp_cor), (
+                            f"Golay decode mismatch in {ds}:{idx+1}"
+                        )
+                        checked_records += 1
+
     print(f"JSONL cross-checked records across all {len(seen_files)} datasets: {checked_records}")
+
+
+def test_golay_against_independent_algebra() -> None:
+    """Validate GolayCodec(23,12) against independent GF(2)[x] cyclic & d_min=7 checks."""
+    # 1. Generator g(x) = 0xC75 must divide x^23 + 1 in GF(2)[x]
+    _, cyclic_rem = gf2_poly_divmod((1 << 23) | 1, GOLAY_POLY)
+    assert cyclic_rem == 0, f"Golay poly 0x{GOLAY_POLY:X} does not divide x^23+1"
+
+    # 2. All 256 encoded 8-bit words have exact residue 0 mod 0xC75 and d_min == 7
+    codec8 = GolayCodec.for_width(8)
+    cws8 = []
+    for d in range(256):
+        cw = codec8.encode(d)
+        _, rem = gf2_poly_divmod(cw, GOLAY_POLY)
+        assert rem == 0
+        cws8.append(cw)
+    dmin8 = min(popcount(cws8[i] ^ cws8[j]) for i in range(256) for j in range(i + 1, 256))
+    assert dmin8 == 7, f"Expected Golay d_min=7, got {dmin8}"
+
+    # 3. Exhaustive weight 1, 2, 3 error recovery on Golay(23,12)
+    base_d = 0xA5
+    base_cw = cws8[base_d]
+    assert codec8.decode(base_cw) == (base_d, 0, 0)
+    for w_err in (1, 2, 3):
+        for comb in combinations(range(23), w_err):
+            err_mask = sum(1 << b for b in comb)
+            assert codec8.decode(base_cw ^ err_mask) == (base_d, 1, 1)
+
+    # 4. Multi-block consistency for w4..w128
+    rng = random.Random(3003)
+    for w in WIDTHS:
+        c = GolayCodec.for_width(w)
+        mask = (1 << w) - 1
+        d = rng.getrandbits(w) & mask
+        cw = c.encode(d)
+        assert c.decode(cw) == (d, 0, 0)
+        # Simultaneous 3 errors in every 23-bit block
+        err_mask = 0
+        for blk in range(c.num_blocks):
+            for b in rng.sample(range(blk * 23, (blk + 1) * 23), 3):
+                err_mask |= 1 << b
+        assert c.decode(cw ^ err_mask) == (d, 1, 1)
 
 
 def main() -> None:
@@ -592,6 +654,8 @@ def main() -> None:
     print("[PASS] RS oracle validated against reedsolo + GF(256) roots (w4..w128)")
     test_bch_against_independent_algebra()
     print("[PASS] BCH oracle validated against independent GF(2)[x] algebra + exhaustive/bounded checks (w4..w128)")
+    test_golay_against_independent_algebra()
+    print("[PASS] Golay oracle validated against independent GF(2)[x] cyclic & d_min=7 checks (w4..w128)")
     test_classic_oracles_against_linear_algebra()
     print("[PASS] Classic oracles (Parity, Hamming SEC, SECDED, CRC-8, Repetition) validated (w4..w128)")
     test_jsonl_corpus_spot_and_full_checks()

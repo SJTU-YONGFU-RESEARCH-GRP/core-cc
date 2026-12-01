@@ -1,6 +1,6 @@
 # Repaired Golden RTL (Reference Track)
 
-Reconstructed reference RTL for the **7 verified ECC classes** (**8 implementation groups** across widths `4..128`) evaluated by `testbenches/universal_driver.cpp` against `dataset/*.jsonl`. See [`../../status.md`](../../status.md) for the reconciled matrix and evidence limits.
+Reconstructed reference RTL for the **8 verified ECC classes** (**9 implementation groups** across widths `4..128`) evaluated by `testbenches/universal_driver.cpp` against `dataset/*.jsonl`. See [`../../status.md`](../../status.md) for the reconciled matrix and evidence limits.
 
 | File | Fix summary |
 |------|-------------|
@@ -18,6 +18,8 @@ Reconstructed reference RTL for the **7 verified ECC classes** (**8 implementati
 | `generated/bch_ecc_w16_pgz_comb.v` | **Combinational BM + 31× Chien** — 0-cycle algebraic — `src/generate_bch_w16_pgz_comb.py` |
 | `generated/bch_ecc_w32.v`, `w64.v`, `w128.v` | **BM + Chien FSM** for `BCH(63,32,t=5)`, `BCH(127,64,t=9)`, `BCH(255,128,t=15)` — `src/generate_bch_decoder_fsm.py` |
 | `generated/reed_solomon_ecc_w{4,8,16,32,64,128}.v` | Raw-derived encoder/syndrome + `t=2` PGZ combinational decoder — `src/generate_rs_repaired_verilog.py` |
+| `golay_ecc.v` | Top-level `DATA_WIDTH` (`4..128`) wrapper over `generated/golay_ecc_w*.v` |
+| `generated/golay_ecc_w{4,8,16,32,64,128}.v` | Repaired Golay(23,12) `t=3` 2048-entry syndrome LUT + driven `error_detected` & synchronous flags — `src/generate_golay_repaired_verilog.py` |
 
 ## Regenerate Generated RTL
 
@@ -28,11 +30,12 @@ python3 src/generate_bch_w16_pgz_comb.py       # bch w16_pgz_comb + wrapper
 python3 src/generate_bch_decoder_fsm.py        # bch w32/w64/w128 FSM
 python3 src/generate_crc_comb.py               # crc_ecc_w4..w128 comb
 python3 src/generate_rs_repaired_verilog.py    # reed_solomon_ecc_w4..w128
+python3 src/generate_golay_repaired_verilog.py # golay_ecc.v + golay_ecc_w4..w128
 ```
 
 ## Regression
 
-Full golden matrix (56 invocations across all 7 classes / 48 JSONL files):
+Full golden matrix (62 invocations across all 8 classes / 54 JSONL files):
 
 ```bash
 bash testbenches/run_univ_golden_all.sh
@@ -43,6 +46,7 @@ Per-family scripts:
 ```bash
 bash testbenches/run_univ_crc_comb_all.sh        # CRC comb w4..w128 CRV
 bash testbenches/run_univ_rs_all.sh              # RS w4..w32 exhaust, w64/w128 CRV
+bash testbenches/run_univ_golay_all.sh           # Golay w4/w8 exhaust, w16..w128 CRV + wrapper w8/w128
 bash testbenches/run_univ_bch_w4.sh              # BCH w4 exhaust (27)
 bash testbenches/run_univ_bch_w8.sh              # BCH w8 exhaust (35)
 bash testbenches/run_univ_bch_w16_lut.sh         # BCH w16 LUT exhaust (5041)
@@ -53,7 +57,7 @@ bash testbenches/run_univ_bch_w64.sh             # BCH w64 CRV (11678)
 bash testbenches/run_univ_bch_w128.sh            # BCH w128 CRV (36590)
 ```
 
-Python oracles live in `src/bch_codec.py`, `src/rs_codec.py`, and `dataset/generate_vectors.py`.
+Python oracles live in `src/bch_codec.py`, `src/rs_codec.py`, `src/golay_codec.py`, and `dataset/generate_vectors.py`.
 
 `verilogs/repaired_golden/` is the self-contained active source of truth for the `run_univ_*.sh` regression track (legacy `run_all.sh` / 26-ECC scripts read root `verilogs/`, which also retains unverified/raw modules outside this track).
 
