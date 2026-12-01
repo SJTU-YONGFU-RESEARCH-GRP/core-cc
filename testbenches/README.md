@@ -6,9 +6,10 @@
 python3 dataset/gen_classic_ecc_crv.py   # parity/hamming/secded CRV w4..w128
 python3 dataset/gen_crc_crv_all.py
 bash testbenches/run_univ_golden_all.sh
+/usr/bin/python3 -m pytest -p no:cacheprovider -v scripts/validate_oracles.py
 ```
 
-Runs classic CRV when JSONL exists (else 50-vector smoke), plus BCH/RS/CRC signoff; prints a PASS/FAIL table. Logs under `testbenches/.golden_all_logs/`.
+Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, and BCH signoff (**68** Verilator suites; `252,541` total vector executions). Logs under `testbenches/.golden_all_logs/`.
 
 ### Classic ECC signoff (parity / Hamming SEC / SECDED)
 
@@ -124,6 +125,33 @@ Regenerate RTL: `python3 src/generate_crc_comb.py`
 Smoke: `core_cc_vectors.jsonl` (50/width, 5-case contract).  
 Signoff CRV: `python3 dataset/gen_crc_crv_all.py` → `core_cc_vectors_crc_w{4,8,16,32,64,128}_crv.jsonl` (walking-one/zero + 3× random error tiers).  
 Serial reference: `crc_ecc.v`.
+
+## Golay (23,12) golden (w4–w128, t=3)
+
+| Width | Script | Dataset | Vectors |
+|-------|--------|---------|---------|
+| w4, w8 | `run_univ_golay_all.sh` (exhaust) | `core_cc_vectors_golay_w{4,8}_exhaust.jsonl` | 2,071 / 2,342 |
+| w16–w128 | same (crv) + wrapper w8/w128 | `core_cc_vectors_golay_w{16..128}_crv.jsonl` | 2,201–8,666 |
+
+```bash
+python3 src/generate_golay_repaired_verilog.py   # golay_ecc.v + w4..w128
+python3 dataset/gen_golay_all_vectors.py
+bash testbenches/run_univ_golay_all.sh
+```
+
+## Polar (2W, W) golden (w4–w128, RM-ordered Min-Sum SC)
+
+| Width | Bound (`d_min`, `t`) | Dataset | Vectors |
+|-------|----------------------|---------|---------|
+| w4, w8 | `(4, 1)` | `core_cc_vectors_polar_w{4,8}_exhaust.jsonl` | 376 / 1,336 |
+| w16, w32 | `(8, 3)` | `core_cc_vectors_polar_w{16,32}_crv.jsonl` | 6,108 / 3,810 |
+| w64, w128 | `(16, 7)` | `core_cc_vectors_polar_w{64,128}_crv.jsonl` | 3,968 / 4,206 |
+
+```bash
+python3 src/generate_polar_repaired_verilog.py   # polar_ecc.v + w4..w128
+python3 dataset/gen_polar_all_vectors.py
+bash testbenches/run_univ_polar_all.sh
+```
 
 ## Other ECC modules
 

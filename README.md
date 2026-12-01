@@ -2,6 +2,10 @@
 
 A comprehensive framework for benchmarking, analyzing, and comparing different Error Correction Code (ECC) implementations with support for hardware verification, detailed performance analysis, and parallel processing capabilities.
 
+> **Current Verification Status (Reconciled 2026-12-01):**
+> - **Verified Golden RTL (`verilogs/repaired_golden/`):** **9 ECC classes** (**10** RTL implementation groups across widths `4`–`128`: Parity, Hamming SEC, Extended Hamming SECDED, CRC-8 serial & combinational, Repetition `rf=3,4`, BCH, Reed–Solomon, Golay(23,12), and Polar(2W,W)) pass all **68** Verilator suites (`bash testbenches/run_univ_golden_all.sh`, `252,541` vector executions across `220,089` unique JSONL records) and **6** independent oracle checks (`pytest scripts/validate_oracles.py`, `55,202` JSONL cross-checks across all `60` datasets). See [`status.md`](status.md) and [`verilogs/repaired_golden/README.md`](verilogs/repaired_golden/README.md).
+> - **Unverified / Root `verilogs/` Caution:** The legacy "25+ ECC schemes" tables below reflect the original project inventory before hardware verification. Independent Verilator autopsies ([`results/raw_track_autopsy.csv`](results/raw_track_autopsy.csv) and [`results/remaining_ecc_triage.csv`](results/remaining_ecc_triage.csv)) show `0/60` clean passes in the raw `d96ee52` baseline, partial CC1-only decoding in `turbo_ecc`, and mock/loopback/broken implementations across the remaining 16 unpromoted schemes in root `verilogs/`.
+
 ## Table of Contents
 
 1. [Quick Start](#quick-start)

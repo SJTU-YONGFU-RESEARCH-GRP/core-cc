@@ -75,6 +75,28 @@ run_univ() {
     "${TB}/${obj}/${bin}" 2>&1 | grep -E 'Results:|RESULT:' | sed 's/^/  /' || true
 }
 
+run_univ_ds() {
+  local track="$1"
+  local dut="$2"
+  local mod="$3"
+  local dataset="$4"
+  local vflags="$5"
+  shift 5
+  local -a vfiles=("$@")
+
+  local obj="obj_dir_univ_${track}_${mod}_w${WIDTH}"
+  local bin="univ_${track}_${mod}_w${WIDTH}"
+
+  verilator $vflags --cc --exe --build -j 0 \
+    --top-module "${mod}" \
+    "${vfiles[@]}" "$TB/universal_driver.cpp" \
+    -CFLAGS "-I${TB} -D${dut} -DDATA_WIDTH=${WIDTH}" -I"${TB}" \
+    --Mdir "${TB}/${obj}" -o "$bin" >/dev/null 2>&1 || { echo "  BUILD FAIL"; return; }
+
+  CORE_CC_DATASET="$dataset" \
+    "${TB}/${obj}/${bin}" 2>&1 | grep -E 'Results:|RESULT:' | sed 's/^/  /' || true
+}
+
 echo "============================================================"
 echo " CORE-CC: Legacy (d96ee52) vs Improved Verification"
 echo " DATA_WIDTH=${WIDTH}  |  raw RTL: ${RAW}"
@@ -116,11 +138,11 @@ echo "## BCH"
 echo "[1] Legacy loopback TB + raw placeholder RTL (expected PASS):"
 run_legacy bch_ecc bch_ecc "$RAW/generated/bch_ecc_w${WIDTH}.v"
 echo "[2] Universal driver JSONL + raw (expected FAIL on correction cases):"
-run_univ raw_llm_generated TEST_BCH bch_ecc \
-  "$RAW/bch_ecc.v" "$RAW/generated/bch_ecc_w${WIDTH}.v"
+run_univ_ds raw_llm_generated TEST_BCH "bch_ecc_w${WIDTH}" "$ROOT/dataset/core_cc_vectors.jsonl" "-Wno-EOFNEWLINE -Wno-DECLFILENAME" \
+  "$RAW/generated/bch_ecc_w${WIDTH}.v"
 echo "[3] Universal driver + golden repaired w${WIDTH}:"
-run_univ repaired_golden TEST_BCH bch_ecc \
-  "$GOLD/bch_ecc.v" "$GOLD/generated/bch_ecc_w${WIDTH}.v"
+run_univ_ds repaired_golden TEST_BCH "bch_ecc_w${WIDTH}" "$ROOT/dataset/core_cc_vectors.jsonl" "-Wno-EOFNEWLINE -Wno-DECLFILENAME" \
+  "$GOLD/generated/bch_ecc_w${WIDTH}.v"
 echo
 
 echo "## CRC"
@@ -129,5 +151,29 @@ run_legacy crc_ecc crc_ecc
 echo "[2] Universal driver + raw (expected FAIL on error_corrected):"
 run_univ raw_llm_generated TEST_CRC crc_ecc
 echo
+
+GOLAY_DS="$ROOT/dataset/core_cc_vectors_golay_w${WIDTH}_$([[ ${WIDTH} -le 8 ]] && echo exhaust || echo crv).jsonl"
+if [[ -f "$GOLAY_DS" ]]; then
+  echo "## Golay(23,12)"
+  echo "[1] Universal driver + raw generated (expected FAIL: undriven error_detected):"
+  run_univ_ds raw_llm_generated TEST_GOLAY "golay_ecc_w${WIDTH}" "$GOLAY_DS" "-Wno-EOFNEWLINE -Wno-UNDRIVEN -Wno-DECLFILENAME" \
+    "$RAW/generated/golay_ecc_w${WIDTH}.v"
+  echo "[2] Universal driver + golden repaired w${WIDTH}:"
+  run_univ_ds repaired_golden TEST_GOLAY "golay_ecc_w${WIDTH}" "$GOLAY_DS" "-Wno-EOFNEWLINE" \
+    "$GOLD/generated/golay_ecc_w${WIDTH}.v"
+  echo
+fi
+
+POLAR_DS="$ROOT/dataset/core_cc_vectors_polar_w${WIDTH}_$([[ ${WIDTH} -le 8 ]] && echo exhaust || echo crv).jsonl"
+if [[ -f "$POLAR_DS" ]]; then
+  echo "## Polar(2W,W)"
+  echo "[1] Universal driver + raw generated (expected FAIL: hardcoded flags=0):"
+  run_univ_ds raw_llm_generated TEST_POLAR "polar_ecc_w${WIDTH}" "$POLAR_DS" "-Wno-EOFNEWLINE" \
+    "$RAW/generated/polar_ecc_w${WIDTH}.v"
+  echo "[2] Universal driver + golden repaired w${WIDTH}:"
+  run_univ_ds repaired_golden TEST_POLAR "polar_ecc_w${WIDTH}" "$POLAR_DS" "-Wno-EOFNEWLINE" \
+    "$GOLD/generated/polar_ecc_w${WIDTH}.v"
+  echo
+fi
 
 echo "Done."
