@@ -83,3 +83,9 @@ RM,16,7000,"Clean + isolation + exhaustive 1/2/3-bit + 4/5-bit RM(2,5) (d_min=8,
 RM,32,4302,"Clean + isolation + exhaustive 1/2-bit + CRV 3..5-bit RM(3,6) (d_min=8, t=3)",generated/reed_muller_ecc_w32.v,PASS,core_cc_vectors_rm_w32_crv.jsonl
 RM,64,3396,"Clean + isolation + 1-bit exhaust + CRV 2..9-bit RM(3,7) (d_min=16, t=7)",generated/reed_muller_ecc_w64.v,PASS,core_cc_vectors_rm_w64_crv.jsonl
 RM,128,3506,"Clean + isolation + 1-bit exhaust + CRV 2..9-bit RM(4,8) (d_min=16, t=7)",generated/reed_muller_ecc_w128.v,PASS,core_cc_vectors_rm_w128_crv.jsonl
+Fire,4,884,"All clean + isolation + exhaustive 1..3-bit + burst 2..3 (b=2, r=6, d_min>=4)",generated/fire_code_ecc_w4.v,PASS,core_cc_vectors_fire_code_w4_exhaust.jsonl
+Fire,8,2036,"All clean + isolation + exhaustive 1..3-bit + burst 2..3 (b=2, r=6, d_min>=4)",generated/fire_code_ecc_w8.v,PASS,core_cc_vectors_fire_code_w8_exhaust.jsonl
+Fire,16,2170,"Clean + isolation + 1/2-bit + exhaustive burst 2..4 + CRV 3..5-bit (b=3, r=8)",generated/fire_code_ecc_w16.v,PASS,core_cc_vectors_fire_code_w16_crv.jsonl
+Fire,32,2813,"Clean + isolation + 1-bit + exhaustive burst 2..4 + CRV 2..4-bit (b=3, r=10)",generated/fire_code_ecc_w32.v,PASS,core_cc_vectors_fire_code_w32_crv.jsonl
+Fire,64,2689,"Clean + isolation + 1-bit + exhaustive burst 2..4 + CRV 2..4-bit (b=3, r=10)",generated/fire_code_ecc_w64.v,PASS,core_cc_vectors_fire_code_w64_crv.jsonl
+Fire,128,3537,"Clean + isolation + 1-bit + exhaustive burst 2..4 + CRV 2..4-bit (b=3, r=10)",generated/fire_code_ecc_w128.v,PASS,core_cc_vectors_fire_code_w128_crv.jsonl

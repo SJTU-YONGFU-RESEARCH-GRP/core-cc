@@ -9,7 +9,7 @@ bash testbenches/run_univ_golden_all.sh
 /usr/bin/python3 -m pytest -p no:cacheprovider -v scripts/validate_oracles.py
 ```
 
-Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, Turbo, LDPC, RM, and BCH signoff (**86** Verilator suites; `311,545` total vector executions). Logs under `testbenches/.golden_all_logs/`.
+Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, Turbo, LDPC, RM, Fire Code, and BCH signoff (**92** Verilator suites; `325,674` total vector executions). Logs under `testbenches/.golden_all_logs/`.
 
 ### Classic ECC signoff (parity / Hamming SEC / SECDED)
 
@@ -196,6 +196,21 @@ bash testbenches/run_univ_ldpc_all.sh
 /usr/bin/python3 src/generate_rm_repaired_verilog.py   # reed_muller_ecc.v + w4..w128
 /usr/bin/python3 dataset/gen_rm_all_vectors.py
 bash testbenches/run_univ_rm_all.sh
+```
+
+## Fire Code (`(x^c+1)p(x)`) golden (w4–w128, Meggitt burst error-trapping FSM)
+
+| Width | Code (`b`, `r`, `g(x)`, `N`) | Dataset | Vectors |
+|-------|------------------------------|---------|---------|
+| w4 | `b=2, r=6, 0x53, N=10` | `core_cc_vectors_fire_code_w4_exhaust.jsonl` | 884 |
+| w8 | `b=2, r=6, 0x53, N=14` | `core_cc_vectors_fire_code_w8_exhaust.jsonl` | 2,036 |
+| w16 | `b=3, r=8, 0x16b, N=24` | `core_cc_vectors_fire_code_w16_crv.jsonl` | 2,170 |
+| w32, w64, w128 | `b=3, r=10, 0x485, N=42/74/138` | `core_cc_vectors_fire_code_w{32,64,128}_crv.jsonl` | 2,813 / 2,689 / 3,537 |
+
+```bash
+/usr/bin/python3 src/generate_fire_code_repaired_verilog.py   # fire_code_ecc.v + w4..w128
+/usr/bin/python3 dataset/gen_fire_code_all_vectors.py
+bash testbenches/run_univ_fire_code_all.sh
 ```
 
 ## Other ECC modules

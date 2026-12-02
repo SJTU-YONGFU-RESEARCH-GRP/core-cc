@@ -1560,6 +1560,55 @@ class ECCDatasetGenerator:
     print(f"[RM w{width}] total {count} vectors (RM({codec.r},{codec.m}), cw={codec.n}b, d_min={codec.d_min}, t={codec.t})")
     return count
 
+  def generate_fire_code_vectors(self, width: int) -> int:
+    """Generate exhaustive (w4/w8) or CRV (w16..w128) systematic Fire Code vectors incl. bursts."""
+    from fire_code_codec import FireCodeCodec  # noqa: E402
+
+    cfg_map = {
+        4: (None, 8, [(1, 16), (2, 8), (3, 2)], {}),
+        8: (None, 16, [(1, 16), (2, 8), (3, 1)], {4: 300}),
+        16: (100, 20, [(1, 4), (2, 2)], {3: 500, 4: 400, 5: 200}),
+        32: (200, 30, [(1, 4), (2, 1)], {3: 600, 4: 400}),
+        64: (300, 40, [(1, 2)], {2: 800, 3: 500, 4: 400}),
+        128: (400, 50, [(1, 1)], {2: 1000, 3: 600, 4: 400}),
+    }
+    if width not in cfg_map:
+      raise ValueError(f"Unsupported Fire Code width: {width}")
+
+    codec = FireCodeCodec.for_width(width)
+    count = self._emit_codec_corpus("fire_code_ecc", "Fire", width, codec, *cfg_map[width])
+
+    # Add exhaustive contiguous bursts of spans 2..b+1 (spanning parity, boundary, and data)
+    n = codec.n
+    mask = (1 << width) - 1
+    reps = 4 if width <= 8 else (2 if width <= 32 else 1)
+    burst_added = 0
+    for r_idx in range(reps):
+      d = (0xA5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5 ^ (r_idx * 0x5B)) & mask
+      cw = codec.encode(d)
+      for span in range(2, codec.b + 2):
+        if span > n:
+          continue
+        inner_masks = [0] if span <= 2 else list(range(1 << (span - 2)))
+        for s in range(n - span + 1):
+          for inner in inner_masks:
+            pat = 1 | (inner << 1) | (1 << (span - 1))
+            cw_err = cw ^ (pat << s)
+            d_out, det, cor = codec.decode(cw_err)
+            tag = f"Burst-{span}" if span <= codec.b else f"UncorBurst-{span}"
+            self.add_vector(
+                "fire_code_ecc", width, n, d, cw_err, d_out, det, cor,
+                f"w{width} [Fire {tag}] p{r_idx} s={s} pat=0x{pat:x}",
+            )
+            burst_added += 1
+
+    total = count + burst_added
+    print(
+        f"[Fire w{width}] total {total} vectors "
+        f"(base={count}, exhaust_bursts={burst_added}, b={codec.b}, cw={n}b)"
+    )
+    return total
+
   def generate_bch_w32_crv(self, num_random_per_tier: int = 1000) -> None:
     """Backward-compatible wrapper."""
     self.generate_bch_large_crv(32, num_random_per_tier=num_random_per_tier)

@@ -229,6 +229,32 @@
         #error "TEST_RM requires DATA_WIDTH in {4,8,16,32,64,128}"
     #endif
     #define TARGET_MODULE "reed_muller_ecc"
+#elif defined(TEST_FIRE_CODE)
+    #if defined(FIRE_USE_WRAPPER)
+        #include "Vfire_code_ecc.h"
+        #define DUT_CLASS Vfire_code_ecc
+    #elif DATA_WIDTH == 4
+        #include "Vfire_code_ecc_w4.h"
+        #define DUT_CLASS Vfire_code_ecc_w4
+    #elif DATA_WIDTH == 8
+        #include "Vfire_code_ecc_w8.h"
+        #define DUT_CLASS Vfire_code_ecc_w8
+    #elif DATA_WIDTH == 16
+        #include "Vfire_code_ecc_w16.h"
+        #define DUT_CLASS Vfire_code_ecc_w16
+    #elif DATA_WIDTH == 32
+        #include "Vfire_code_ecc_w32.h"
+        #define DUT_CLASS Vfire_code_ecc_w32
+    #elif DATA_WIDTH == 64
+        #include "Vfire_code_ecc_w64.h"
+        #define DUT_CLASS Vfire_code_ecc_w64
+    #elif DATA_WIDTH == 128
+        #include "Vfire_code_ecc_w128.h"
+        #define DUT_CLASS Vfire_code_ecc_w128
+    #else
+        #error "TEST_FIRE_CODE requires DATA_WIDTH in {4,8,16,32,64,128}"
+    #endif
+    #define TARGET_MODULE "fire_code_ecc"
 #else
     #include "Vparity_ecc.h"
     #define DUT_CLASS Vparity_ecc
@@ -266,7 +292,7 @@
     #define CODEWORD_USES_WIDE (DATA_WIDTH > 32)
 #elif defined(TEST_TURBO)
     #define CODEWORD_USES_WIDE ((3 * DATA_WIDTH) > 64)
-#elif defined(TEST_LDPC) || defined(TEST_RM)
+#elif defined(TEST_LDPC) || defined(TEST_RM) || defined(TEST_FIRE_CODE)
     #define CODEWORD_USES_WIDE (DATA_WIDTH > 32)
 #else
     #define CALC_SEC_WIDTH(dw) \
@@ -435,7 +461,7 @@ static bool is_clean_oracle_vector(
 #elif defined(TEST_BCH) && (DATA_WIDTH == 16) && defined(BCH_FSM_DECODER)
     // BCH(31,16,t=3): BM ~2t + Chien n=31 + syndrome/handshake
     #define DECODE_MAX_CYCLES 256
-#elif defined(TEST_LDPC)
+#elif defined(TEST_LDPC) || defined(TEST_FIRE_CODE)
     #define DECODE_MAX_CYCLES 256
 #else
     #define DECODE_MAX_CYCLES 100
@@ -492,7 +518,7 @@ static bool encode_until_valid(DUT_CLASS* dut, int* cycles_out) {
 }
 
 static bool decode_until_valid(DUT_CLASS* dut, int* cycles_out) {
-#if defined(TEST_TURBO) || defined(TEST_LDPC) || \
+#if defined(TEST_TURBO) || defined(TEST_LDPC) || defined(TEST_FIRE_CODE) || \
     (defined(TEST_BCH) && \
     (DATA_WIDTH == 32 || DATA_WIDTH == 64 || DATA_WIDTH == 128 || \
      (DATA_WIDTH == 16 && defined(BCH_FSM_DECODER))))

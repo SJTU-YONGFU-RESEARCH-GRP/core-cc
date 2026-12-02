@@ -112,6 +112,9 @@ for w in "${WIDTHS[@]}"; do
     run_gen_family "$track" TEST_TURBO turbo_ecc "$w" exhaust
     run_gen_family "$track" TEST_LDPC ldpc_ecc "$w" exhaust
     run_gen_family "$track" TEST_RM reed_muller_ecc "$w" exhaust rm
+    if [[ "$track" == "repaired_golden" || "$w" -ge 8 ]]; then
+      run_gen_family "$track" TEST_FIRE_CODE fire_code_ecc "$w" exhaust fire_code
+    fi
   done
   echo "---"
 done

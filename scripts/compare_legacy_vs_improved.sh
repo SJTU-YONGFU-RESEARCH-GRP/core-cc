@@ -212,4 +212,20 @@ if [[ -f "$RM_DS" ]]; then
   echo
 fi
 
+FIRE_DS="$ROOT/dataset/core_cc_vectors_fire_code_w${WIDTH}_$([[ ${WIDTH} -le 8 ]] && echo exhaust || echo crv).jsonl"
+if [[ -f "$FIRE_DS" ]]; then
+  echo "## Fire Code (burst-correcting cyclic)"
+  if [[ "$WIDTH" -ge 8 ]]; then
+    echo "[1] Universal driver + raw generated (expected FAIL: aliased parity stub):"
+    run_univ_ds raw_llm_generated TEST_FIRE_CODE "fire_code_ecc_w${WIDTH}" "$FIRE_DS" "-Wno-EOFNEWLINE" \
+      "$RAW/generated/fire_code_ecc_w${WIDTH}.v"
+  else
+    echo "[1] Raw w4 omitted (incompatible N=8 stub vs Fire w4 N=10):"
+  fi
+  echo "[2] Universal driver + golden repaired w${WIDTH}:"
+  run_univ_ds repaired_golden TEST_FIRE_CODE "fire_code_ecc_w${WIDTH}" "$FIRE_DS" "-Wno-EOFNEWLINE" \
+    "$GOLD/generated/fire_code_ecc_w${WIDTH}.v"
+  echo
+fi
+
 echo "Done."

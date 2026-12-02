@@ -128,6 +128,18 @@ def main() -> None:
             f"Clean + isolation + 1-bit exhaust + CRV 2..9-bit RM({r_ord},{w.bit_length()}) (d_min=16, t=7)",
             f"generated/reed_muller_ecc_w{w}.v")
 
+    for w in (4, 8):
+        add(rows, "Fire", w, f"core_cc_vectors_fire_code_w{w}_exhaust.jsonl",
+            "All clean + isolation + exhaustive 1..3-bit + burst 2..3 (b=2, r=6, d_min>=4)",
+            f"generated/fire_code_ecc_w{w}.v")
+    add(rows, "Fire", 16, "core_cc_vectors_fire_code_w16_crv.jsonl",
+        "Clean + isolation + 1/2-bit + exhaustive burst 2..4 + CRV 3..5-bit (b=3, r=8)",
+        "generated/fire_code_ecc_w16.v")
+    for w in (32, 64, 128):
+        add(rows, "Fire", w, f"core_cc_vectors_fire_code_w{w}_crv.jsonl",
+            "Clean + isolation + 1-bit + exhaustive burst 2..4 + CRV 2..4-bit (b=3, r=10)",
+            f"generated/fire_code_ecc_w{w}.v")
+
     unique = sum(
         r["vectors"] for r in rows
         if r["vectors"] is not None and r["module"] != "CRC (comb)"

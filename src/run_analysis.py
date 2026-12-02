@@ -95,8 +95,9 @@ def _load_legacy_ecc_classes() -> List[type]:
 
 
 def _golden_codec_specs():
-    """Return (display_name, codec_cls, total_cw_bits_fn) tuples for the 7 golden software codecs."""
+    """Return (display_name, codec_cls, total_cw_bits_fn) tuples for the 8 golden software codecs."""
     from bch_codec import BCHCodec
+    from fire_code_codec import FireCodeCodec
     from golay_codec import GolayCodec
     from ldpc_codec import LdpcCodec
     from polar_codec import PolarCodec
@@ -112,6 +113,7 @@ def _golden_codec_specs():
         ("Turbo(1+D+D^2)", TurboCodec, lambda c: c.n),
         ("LDPC(Rate-1/2)", LdpcCodec, lambda c: c.n),
         ("Reed-Muller", ReedMullerCodec, lambda c: c.n),
+        ("Fire Code", FireCodeCodec, lambda c: c.n),
     ]
 
 
@@ -135,6 +137,7 @@ def run_quick_test(run_oracles: bool = False) -> int:
         "Turbo(1+D+D^2)": ["turbo_ecc.v"] + [f"generated/turbo_ecc_w{w}.v" for w in (4, 8, 16, 32, 64, 128)],
         "LDPC(Rate-1/2)": ["ldpc_ecc.v"] + [f"generated/ldpc_ecc_w{w}.v" for w in (4, 8, 16, 32, 64, 128)],
         "Reed-Muller": ["reed_muller_ecc.v"] + [f"generated/reed_muller_ecc_w{w}.v" for w in (4, 8, 16, 32, 64, 128)],
+        "Fire Code": ["fire_code_ecc.v"] + [f"generated/fire_code_ecc_w{w}.v" for w in (4, 8, 16, 32, 64, 128)],
     }
     golden_dir = REPO_ROOT / "verilogs" / "repaired_golden"
     missing = [
@@ -186,14 +189,14 @@ def run_quick_test(run_oracles: bool = False) -> int:
         if proc.returncode != 0:
             failures += 1
     elif not run_oracles:
-        print("\nNote: full JSONL pytest oracle suite skipped in fast quick-test; run --oracles or --quick-test --with-oracles for all 9 tests.")
+        print("\nNote: full JSONL pytest oracle suite skipped in fast quick-test; run --oracles or --quick-test --with-oracles for all 10 tests.")
 
     print(f"\nQuick verification status: {'PASS' if failures == 0 else f'FAIL ({failures} failures)'}")
     return 0 if failures == 0 else 1
 
 
 def run_performance_test(output_dir: str = "results", trials: int = 100) -> int:
-    """Measure deterministic software encode/decode throughput across the 7 golden codecs."""
+    """Measure deterministic software encode/decode throughput across the 8 golden codecs."""
     print("===== CORE-CC Golden Software Codec Performance Benchmark =====")
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
@@ -257,7 +260,7 @@ def run_performance_test(output_dir: str = "results", trials: int = 100) -> int:
 
 
 def run_golden_verification(skip_oracle: bool = False, keep_builds: bool = False) -> int:
-    """Run the 86-suite repaired_golden Verilator regression, oracle checks, and signoff export."""
+    """Run the 92-suite repaired_golden Verilator regression, oracle checks, and signoff export."""
     print("===== CORE-CC Repaired Golden Regression & Oracle Suite =====")
     rc = subprocess.run(
         ["bash", str(REPO_ROOT / "testbenches" / "run_univ_golden_all.sh")],
@@ -571,8 +574,8 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  /usr/bin/python3 src/run_analysis.py --golden          # Run verified 86-suite golden RTL + oracle regression
-  /usr/bin/python3 src/run_analysis.py --quick-test      # Run golden codec smoke tests + 9 oracle checks
+  /usr/bin/python3 src/run_analysis.py --golden          # Run verified 92-suite golden RTL + oracle regression
+  /usr/bin/python3 src/run_analysis.py --quick-test      # Run golden RTL inventory + 8-codec smoke tests
   /usr/bin/python3 src/run_analysis.py --performance-test # Benchmark golden software codecs (w8, w16, w32)
   /usr/bin/python3 src/run_analysis.py --hardware-only   # Run legacy Verilator/Yosys verification on root verilogs/
   /usr/bin/python3 src/run_analysis.py --benchmark-only  # Run legacy Python ECC benchmarks (requires pandas)
@@ -581,7 +584,7 @@ Examples:
     )
 
     parser.add_argument('--golden', '--golden-only', action='store_true',
-                       help='Run verified 12-class repaired_golden Verilator regression, oracle checks, and signoff export')
+                       help='Run verified 13-class repaired_golden Verilator regression, oracle checks, and signoff export')
     parser.add_argument('--skip-oracle', action='store_true',
                        help='Skip pytest scripts/validate_oracles.py during --golden')
     parser.add_argument('--with-oracles', action='store_true',
@@ -591,7 +594,7 @@ Examples:
     parser.add_argument('--full', action='store_true',
                        help='Run legacy complete pipeline: benchmark -> hardware -> analysis -> report')
     parser.add_argument('--quick-test', action='store_true',
-                       help='Run golden RTL inventory checks and 7-codec deterministic smoke tests')
+                       help='Run golden RTL inventory checks and 8-codec deterministic smoke tests')
     parser.add_argument('--performance-test', action='store_true',
                        help='Benchmark golden Python codecs across w8, w16, and w32')
     parser.add_argument('--benchmark-only', action='store_true',

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import random
 import sys
 import time
@@ -36,6 +37,7 @@ for p in (str(SRC_DIR), str(DATASET_DIR)):
         sys.path.insert(0, p)
 
 from bch_codec import BCH_CONFIGS, BCHCodec  # noqa: E402
+from fire_code_codec import FIRE_SPECS, FireCodeCodec  # noqa: E402
 from generate_bch_verilog import get_bch_generator_poly  # noqa: E402
 from generate_vectors import ECCDatasetGenerator  # noqa: E402
 from golay_codec import GOLAY_POLY, GolayCodec  # noqa: E402
@@ -484,6 +486,7 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
     turbo_cache = {w: TurboCodec.for_width(w) for w in WIDTHS}
     ldpc_cache = {w: LdpcCodec.for_width(w) for w in WIDTHS}
     rm_cache = {w: ReedMullerCodec.for_width(w) for w in WIDTHS}
+    fire_cache = {w: FireCodeCodec.for_width(w) for w in WIDTHS}
     ldpc_hmasks = {
         w: [sum(bit << c for c, bit in enumerate(row)) for row in ldpc_cache[w].H_base]
         for w in WIDTHS
@@ -704,6 +707,21 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
                     elif dw in (4, 8) or (idx % 20 == 0):
                         assert codec.decode(cw) == (exp_d, exp_det, exp_cor), (
                             f"RM decode mismatch in {ds}:{idx+1}"
+                        )
+                        checked_records += 1
+
+                elif mod == "fire_code_ecc":
+                    codec = fire_cache[dw]
+                    mask = (1 << dw) - 1
+                    # Check 100% of clean encodings directly against GF(2)[x] mod g(x) == 0 & systematic data MSBs
+                    if exp_det == 0 and exp_cor == 0 and d == exp_d and "Isolation" not in r["test_case"]:
+                        assert ((cw >> codec.r) & mask) == d, f"Fire non-systematic data in {ds}:{idx+1}"
+                        assert gf2_poly_divmod(cw, codec.g_poly)[1] == 0, f"Fire nonzero mod g(x) in {ds}:{idx+1}"
+                        assert cw == codec.encode(d), f"Fire clean encode mismatch in {ds}:{idx+1}"
+                        checked_records += 1
+                    elif dw in (4, 8) or ("Burst-" in r["test_case"]) or (idx % 10 == 0):
+                        assert codec.decode(cw) == (exp_d, exp_det, exp_cor), (
+                            f"Fire decode mismatch in {ds}:{idx+1}"
                         )
                         checked_records += 1
 
@@ -1080,6 +1098,71 @@ def test_rm_against_independent_algebra() -> None:
                 assert codec.decode(cw ^ em)[1:3] == (1, 0)
 
 
+def test_fire_code_against_independent_algebra() -> None:
+    """Validate FireCodeCodec against independent GF(2)[x] (x^c+1)*p(x), period gcd, d_min>=4, & burst bounds."""
+    rng = random.Random(7007)
+    for w in WIDTHS:
+        b, c, p_poly, m, p_order = FIRE_SPECS[w]
+        assert m >= b
+        assert c >= 2 * b - 1
+
+        # Independent irreducibility check: gcd(p, x^(2^k) + x) == 1 for k = 1..m//2
+        x_pow = 2
+        for _ in range(1, m // 2 + 1):
+            _, x_pow = gf2_poly_divmod(gf2_poly_mul(x_pow, x_pow), p_poly)
+            assert gf2_poly_gcd(p_poly, x_pow ^ 2) == 1, f"Fire p(x) reducible at w={w}"
+
+        # Exact multiplicative order of x mod p(x)
+        cur = 2
+        actual_ord = None
+        for e in range(1, 1 << m):
+            if cur == 1:
+                actual_ord = e
+                break
+            _, cur = gf2_poly_divmod(cur << 1, p_poly)
+        assert actual_ord == p_order
+        assert math.gcd(c, actual_ord) == 1
+
+        codec = FireCodeCodec.for_width(w)
+        n = w + c + m
+        assert codec.n == n <= c * actual_ord
+        indep_g = gf2_poly_mul((1 << c) | 1, p_poly)
+        assert codec.g_poly == indep_g
+        assert gf2_poly_divmod(indep_g, 0b11)[1] == 0  # (x + 1) | g(x) => even-weight code
+
+        mask = (1 << w) - 1
+        msg = rng.getrandbits(w) & mask
+        cw = codec.encode(msg)
+        _, par_indep = gf2_poly_divmod(msg << (c + m), indep_g)
+        assert cw == ((msg << (c + m)) | par_indep)
+        assert gf2_poly_divmod(cw, indep_g)[1] == 0
+        assert codec.decode(cw) == (msg, 0, 0)
+
+        # Exhaustive burst correction of all contiguous bursts span 1..b anywhere in 0..n-1
+        for s in range(n):
+            for pat in range(1, 1 << b):
+                if (pat & 1) == 0 or s + pat.bit_length() > n:
+                    continue
+                assert codec.decode(cw ^ (pat << s)) == (msg, 1, 1)
+
+        # d_min >= 4 verification (zero weight 1..3 codewords; exhaustive w<=16, 2-bit all w<=64)
+        if w <= 16:
+            for wt in (1, 2, 3):
+                for comb in combinations(range(n), wt):
+                    assert gf2_poly_divmod(sum(1 << pos for pos in comb), indep_g)[1] != 0
+        else:
+            for i, j in combinations(range(n), 2):
+                assert gf2_poly_divmod((1 << i) | (1 << j), indep_g)[1] != 0
+
+        # Span-(b+1) bursts must never produce a clean zero syndrome
+        for s in range(n - b):
+            for inner in range(1 << (b - 1)):
+                pat = 1 | (inner << 1) | (1 << b)
+                err = pat << s
+                assert gf2_poly_divmod(err, indep_g)[1] != 0
+                assert codec.decode(cw ^ err)[1] == 1
+
+
 def main() -> None:
     t0 = time.time()
     test_rs_against_reedsolo()
@@ -1096,6 +1179,8 @@ def main() -> None:
     print("[PASS] LDPC oracle validated against GF(2) nullspace, c4=0, & exact/bounded distance checks (w4..w128)")
     test_rm_against_independent_algebra()
     print("[PASS] RM oracle validated against Mobius ANF, RM(m-r-1,m) duals, & exact Reed distance bounds (w4..w128)")
+    test_fire_code_against_independent_algebra()
+    print("[PASS] Fire Code oracle validated against GF(2)[x] (x^c+1)p(x), period gcd, d_min>=4, & burst bounds (w4..w128)")
     test_classic_oracles_against_linear_algebra()
     print("[PASS] Classic oracles (Parity, Hamming SEC, SECDED, CRC-8, Repetition) validated (w4..w128)")
     test_jsonl_corpus_spot_and_full_checks()
