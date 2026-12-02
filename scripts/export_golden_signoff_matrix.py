@@ -115,6 +115,19 @@ def main() -> None:
         add(rows, "LDPC", w, f"core_cc_vectors_ldpc_w{w}_crv.jsonl",
             f"Clean + isolation + 1-bit exhaust + CRV 2..{hi}-bit (4x8 QC, c4=0)", f"generated/ldpc_ecc_w{w}.v")
 
+    add(rows, "RM", 4, "core_cc_vectors_rm_w4_exhaust.jsonl",
+        "All clean + isolation + exhaustive 1/2/3-bit RM(1,3) (d_min=4, t=1)", "generated/reed_muller_ecc_w4.v")
+    add(rows, "RM", 8, "core_cc_vectors_rm_w8_exhaust.jsonl",
+        "All clean + isolation + exhaustive 1/2/3-bit + 4-bit RM(2,4) (d_min=4, t=1)", "generated/reed_muller_ecc_w8.v")
+    add(rows, "RM", 16, "core_cc_vectors_rm_w16_crv.jsonl",
+        "Clean + isolation + exhaustive 1/2/3-bit + 4/5-bit RM(2,5) (d_min=8, t=3)", "generated/reed_muller_ecc_w16.v")
+    add(rows, "RM", 32, "core_cc_vectors_rm_w32_crv.jsonl",
+        "Clean + isolation + exhaustive 1/2-bit + CRV 3..5-bit RM(3,6) (d_min=8, t=3)", "generated/reed_muller_ecc_w32.v")
+    for w, r_ord in ((64, 3), (128, 4)):
+        add(rows, "RM", w, f"core_cc_vectors_rm_w{w}_crv.jsonl",
+            f"Clean + isolation + 1-bit exhaust + CRV 2..9-bit RM({r_ord},{w.bit_length()}) (d_min=16, t=7)",
+            f"generated/reed_muller_ecc_w{w}.v")
+
     unique = sum(
         r["vectors"] for r in rows
         if r["vectors"] is not None and r["module"] != "CRC (comb)"

@@ -9,7 +9,7 @@ bash testbenches/run_univ_golden_all.sh
 /usr/bin/python3 -m pytest -p no:cacheprovider -v scripts/validate_oracles.py
 ```
 
-Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, Turbo, LDPC, and BCH signoff (**80** Verilator suites; `290,505` total vector executions). Logs under `testbenches/.golden_all_logs/`.
+Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, Turbo, LDPC, RM, and BCH signoff (**86** Verilator suites; `311,545` total vector executions). Logs under `testbenches/.golden_all_logs/`.
 
 ### Classic ECC signoff (parity / Hamming SEC / SECDED)
 
@@ -181,6 +181,21 @@ bash testbenches/run_univ_turbo_all.sh
 /usr/bin/python3 src/generate_ldpc_repaired_verilog.py   # ldpc_ecc.v + w4..w128
 /usr/bin/python3 dataset/gen_ldpc_all_vectors.py
 bash testbenches/run_univ_ldpc_all.sh
+```
+
+## Reed–Muller (`RM(r,m)`) golden (w4–w128, Systematic Majority-Logic)
+
+| Width | Code (`RM(r,m)`, `d_min`, `t`) | Dataset | Vectors |
+|-------|-------------------------------|---------|---------|
+| w4 | `RM(1,3)`, `d_min=4, t=1` | `core_cc_vectors_rm_w4_exhaust.jsonl` | 488 |
+| w8 | `RM(2,4)` subcode, `d_min=4, t=1` | `core_cc_vectors_rm_w8_exhaust.jsonl` | 2,348 |
+| w16, w32 | `RM(2,5)` / `RM(3,6)` subcode, `d_min=8, t=3` | `core_cc_vectors_rm_w{16,32}_crv.jsonl` | 7,000 / 4,302 |
+| w64, w128 | `RM(3,7)` / `RM(4,8)` subcode, `d_min=16, t=7` | `core_cc_vectors_rm_w{64,128}_crv.jsonl` | 3,396 / 3,506 |
+
+```bash
+/usr/bin/python3 src/generate_rm_repaired_verilog.py   # reed_muller_ecc.v + w4..w128
+/usr/bin/python3 dataset/gen_rm_all_vectors.py
+bash testbenches/run_univ_rm_all.sh
 ```
 
 ## Other ECC modules

@@ -68,8 +68,9 @@ run_gen_family() {
   local mod="$3"
   local width="$4"
   local kind="$5"
+  local ds_tag="${6:-${mod%_ecc}}"
   local vfile="$ROOT/verilogs/${track}/generated/${mod}_w${width}.v"
-  local dataset="$ROOT/dataset/core_cc_vectors_${mod%_ecc}_w${width}_${kind}.jsonl"
+  local dataset="$ROOT/dataset/core_cc_vectors_${ds_tag}_w${width}_${kind}.jsonl"
   local obj="obj_dir_dual_${track}_${mod}_w${width}"
   local bin="univ_dual_${track}_${mod}_w${width}"
 
@@ -110,6 +111,7 @@ for w in "${WIDTHS[@]}"; do
     run_gen_family "$track" TEST_POLAR polar_ecc "$w" exhaust
     run_gen_family "$track" TEST_TURBO turbo_ecc "$w" exhaust
     run_gen_family "$track" TEST_LDPC ldpc_ecc "$w" exhaust
+    run_gen_family "$track" TEST_RM reed_muller_ecc "$w" exhaust rm
   done
   echo "---"
 done

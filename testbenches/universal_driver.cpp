@@ -203,6 +203,32 @@
         #error "TEST_LDPC requires DATA_WIDTH in {4,8,16,32,64,128}"
     #endif
     #define TARGET_MODULE "ldpc_ecc"
+#elif defined(TEST_RM)
+    #if defined(RM_USE_WRAPPER)
+        #include "Vreed_muller_ecc.h"
+        #define DUT_CLASS Vreed_muller_ecc
+    #elif DATA_WIDTH == 4
+        #include "Vreed_muller_ecc_w4.h"
+        #define DUT_CLASS Vreed_muller_ecc_w4
+    #elif DATA_WIDTH == 8
+        #include "Vreed_muller_ecc_w8.h"
+        #define DUT_CLASS Vreed_muller_ecc_w8
+    #elif DATA_WIDTH == 16
+        #include "Vreed_muller_ecc_w16.h"
+        #define DUT_CLASS Vreed_muller_ecc_w16
+    #elif DATA_WIDTH == 32
+        #include "Vreed_muller_ecc_w32.h"
+        #define DUT_CLASS Vreed_muller_ecc_w32
+    #elif DATA_WIDTH == 64
+        #include "Vreed_muller_ecc_w64.h"
+        #define DUT_CLASS Vreed_muller_ecc_w64
+    #elif DATA_WIDTH == 128
+        #include "Vreed_muller_ecc_w128.h"
+        #define DUT_CLASS Vreed_muller_ecc_w128
+    #else
+        #error "TEST_RM requires DATA_WIDTH in {4,8,16,32,64,128}"
+    #endif
+    #define TARGET_MODULE "reed_muller_ecc"
 #else
     #include "Vparity_ecc.h"
     #define DUT_CLASS Vparity_ecc
@@ -240,7 +266,7 @@
     #define CODEWORD_USES_WIDE (DATA_WIDTH > 32)
 #elif defined(TEST_TURBO)
     #define CODEWORD_USES_WIDE ((3 * DATA_WIDTH) > 64)
-#elif defined(TEST_LDPC)
+#elif defined(TEST_LDPC) || defined(TEST_RM)
     #define CODEWORD_USES_WIDE (DATA_WIDTH > 32)
 #else
     #define CALC_SEC_WIDTH(dw) \

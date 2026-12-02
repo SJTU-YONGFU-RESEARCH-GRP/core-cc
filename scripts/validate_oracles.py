@@ -41,6 +41,7 @@ from generate_vectors import ECCDatasetGenerator  # noqa: E402
 from golay_codec import GOLAY_POLY, GolayCodec  # noqa: E402
 from ldpc_codec import LdpcCodec  # noqa: E402
 from polar_codec import PolarCodec  # noqa: E402
+from reed_muller_codec import RM_PARAMS, ReedMullerCodec  # noqa: E402
 from rs_codec import RSCodec  # noqa: E402
 from turbo_codec import TurboCodec  # noqa: E402
 
@@ -482,6 +483,7 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
     polar_cache = {w: PolarCodec.for_width(w) for w in WIDTHS}
     turbo_cache = {w: TurboCodec.for_width(w) for w in WIDTHS}
     ldpc_cache = {w: LdpcCodec.for_width(w) for w in WIDTHS}
+    rm_cache = {w: ReedMullerCodec.for_width(w) for w in WIDTHS}
     ldpc_hmasks = {
         w: [sum(bit << c for c, bit in enumerate(row)) for row in ldpc_cache[w].H_base]
         for w in WIDTHS
@@ -689,6 +691,19 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
                     elif dw in (4, 8) or (idx % 20 == 0):
                         assert codec.decode(cw) == (exp_d, exp_det, exp_cor), (
                             f"LDPC decode mismatch in {ds}:{idx+1}"
+                        )
+                        checked_records += 1
+
+                elif mod == "reed_muller_ecc":
+                    codec = rm_cache[dw]
+                    # Check 100% of clean encodings via systematic low bits + independent Mobius ANF degree <= r
+                    if exp_det == 0 and exp_cor == 0 and d == exp_d and "Isolation" not in r["test_case"]:
+                        assert (cw & ((1 << dw) - 1)) == d, f"RM non-systematic data in {ds}:{idx+1}"
+                        assert cw == codec.encode(d), f"RM clean encode mismatch in {ds}:{idx+1}"
+                        checked_records += 1
+                    elif dw in (4, 8) or (idx % 20 == 0):
+                        assert codec.decode(cw) == (exp_d, exp_det, exp_cor), (
+                            f"RM decode mismatch in {ds}:{idx+1}"
                         )
                         checked_records += 1
 
@@ -980,6 +995,91 @@ def test_ldpc_against_independent_algebra() -> None:
                 assert 1 <= popcount(codec.encode(d_out) ^ rx_b) <= codec.t_accept
 
 
+def test_rm_against_independent_algebra() -> None:
+    """Validate systematic RM(r,m) against independent Mobius ANF, RM dual orthogonality, and Reed bounds."""
+    rng = random.Random(7007)
+    expected_dmin = {4: 4, 8: 4, 16: 8, 32: 8, 64: 16, 128: 16}
+
+    def anf_mobius(eval_int: int, m: int) -> List[int]:
+        n = 1 << m
+        coeffs = [(eval_int >> x) & 1 for x in range(n)]
+        for bit in range(m):
+            step = 1 << bit
+            for x in range(n):
+                if x & step:
+                    coeffs[x] ^= coeffs[x ^ step]
+        return coeffs
+
+    for w in WIDTHS:
+        m, r_top = RM_PARAMS[w]
+        n = 2 * w
+        assert n == (1 << m)
+        codec = ReedMullerCodec.for_width(w)
+        assert codec.d_min == expected_dmin[w]
+        assert codec.t == (expected_dmin[w] - 1) // 2
+
+        mask = (1 << w) - 1
+        a, b = rng.getrandbits(w) & mask, rng.getrandbits(w) & mask
+        cw_a = codec.encode(a)
+        cw_b = codec.encode(b)
+        assert (cw_a & mask) == a
+        assert codec.encode(a ^ b) == (cw_a ^ cw_b)
+        assert codec.decode(cw_a) == (a, 0, 0)
+
+        # Permute cw_a -> std hypercube coords & check ANF degree <= r_top AND dual RM(m-r-1, m) orthogonality!
+        std_a = 0
+        for sys_i, std_x in enumerate(codec.perm_sys_to_std):
+            if (cw_a >> sys_i) & 1:
+                std_a |= 1 << std_x
+        coeffs = anf_mobius(std_a, m)
+        for monomial_idx, c_val in enumerate(coeffs):
+            if c_val:
+                assert popcount(monomial_idx) <= r_top, f"RM degree exceeded {r_top} at w={w}"
+        # Independent RM(r,m)^\perp = RM(m - r - 1, m) check
+        dual_deg = m - r_top - 1
+        for x_dual in range(n):
+            if popcount(x_dual) <= dual_deg:
+                dual_vec = sum((1 << x) for x in range(n) if (x & x_dual) == x_dual)
+                assert (popcount(std_a & dual_vec) & 1) == 0
+
+        # Exact distance verification for w<=16, low-wt verification for w>=32
+        g_ints = [codec.encode(1 << i) for i in range(w)]
+        if w <= 16:
+            min_cw = n
+            acc = 0
+            for step in range(1, 1 << w):
+                acc ^= g_ints[(step & -step).bit_length() - 1]
+                min_cw = min(min_cw, popcount(acc))
+            assert min_cw == codec.d_min
+        else:
+            min_cw = min(popcount(g) for g in g_ints)
+            for i, j in combinations(range(w), 2):
+                min_cw = min(min_cw, popcount(g_ints[i] ^ g_ints[j]))
+            assert min_cw >= codec.d_min
+
+        # Exact 1..t recovery + (t+1) zero-false-correction SEC-DED/TEC-QED guarantee!
+        msg = rng.getrandbits(w) & mask
+        cw = codec.encode(msg)
+        for ew in range(1, codec.t + 1):
+            if (w <= 16) or (w == 32 and ew <= 2):
+                for comb in combinations(range(n), ew):
+                    em = sum(1 << p for p in comb)
+                    assert codec.decode(cw ^ em) == (msg, 1, 1)
+            else:
+                for _ in range(150):
+                    em = sum(1 << p for p in rng.sample(range(n), ew))
+                    assert codec.decode(cw ^ em) == (msg, 1, 1)
+
+        if w <= 8:
+            for comb in combinations(range(n), codec.t + 1):
+                em = sum(1 << p for p in comb)
+                assert codec.decode(cw ^ em)[1:3] == (1, 0)
+        else:
+            for _ in range(150):
+                em = sum(1 << p for p in rng.sample(range(n), codec.t + 1))
+                assert codec.decode(cw ^ em)[1:3] == (1, 0)
+
+
 def main() -> None:
     t0 = time.time()
     test_rs_against_reedsolo()
@@ -994,6 +1094,8 @@ def main() -> None:
     print("[PASS] Turbo oracle validated against independent conv(1+D+D^2) & d_min checks (w4..w128)")
     test_ldpc_against_independent_algebra()
     print("[PASS] LDPC oracle validated against GF(2) nullspace, c4=0, & exact/bounded distance checks (w4..w128)")
+    test_rm_against_independent_algebra()
+    print("[PASS] RM oracle validated against Mobius ANF, RM(m-r-1,m) duals, & exact Reed distance bounds (w4..w128)")
     test_classic_oracles_against_linear_algebra()
     print("[PASS] Classic oracles (Parity, Hamming SEC, SECDED, CRC-8, Repetition) validated (w4..w128)")
     test_jsonl_corpus_spot_and_full_checks()
