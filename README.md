@@ -9,13 +9,13 @@ A comprehensive framework for benchmarking, analyzing, and comparing different E
 ## Table of Contents
 
 1. [Quick Start](#quick-start)
-   - [1.1 Basic Usage](#1-basic-usage)
+   - [1.1 Golden Verification & Basic Usage](#1-golden-verification--basic-usage-recommended)
    - [1.2 Python Framework Usage](#2-python-framework-usage)
    - [1.3 Shell Script Integration](#7-shell-script-integration)
-   - [1.4 Performance Testing](#6-performance-testing-and-demonstration)
+   - [1.4 Concurrent Demo & Quick BCH Check](#6-concurrent-demo--quick-bch-check)
 
 2. [Features](#features)
-   - [2.1 Comprehensive Benchmarking](#-comprehensive-benchmarking)
+   - [2.1 Comprehensive Benchmarking & Dual-Track Verification](#-comprehensive-benchmarking--dual-track-verification)
    - [2.2 Supported ECC Types](#-supported-ecc-types)
    - [2.3 Advanced Analysis](#-advanced-analysis)
    - [2.4 Hardware Verification](#-hardware-verification)
@@ -31,7 +31,7 @@ A comprehensive framework for benchmarking, analyzing, and comparing different E
    - [4.1 Execution Modes](#execution-modes)
    - [4.2 Command Line Options](#command-line-options)
    - [4.3 Configuration Options](#configuration-options)
-   - [4.4 Custom Configuration](#3-custom-configuration)
+   - [4.4 Custom Configuration](#3-custom-configuration-legacy-benchmark-pipeline)
    - [4.5 Selective Execution](#4-selective-execution)
 
 5. [Advanced Usage](#advanced-usage)
@@ -41,13 +41,10 @@ A comprehensive framework for benchmarking, analyzing, and comparing different E
    - [5.4 Batch Processing](#batch-processing)
 
 6. [Output & Results](#output-files)
-   - [6.1 Benchmark Results](#benchmark-results)
-   - [6.2 Analysis Visualizations](#analysis-visualizations)
-   - [6.3 Hardware Verification](#hardware-verification-1)
-   - [6.4 Final Report](#final-report)
-   - [6.5 Logs](#logs)
-   - [6.6 Individual Testbench Execution](#individual-testbench-execution)
-   - [6.7 Clarifications](#clarifications-c-testbenches-verilog-sources-and-top-level-modules)
+   - [6.1 Repaired Golden Verification & Triage Outputs](#repaired-golden-verification--triage-outputs-live--current)
+   - [6.2 Legacy Framework Outputs](#legacy-framework-outputs-results-may-16-pre-repair-snapshot-unless-regenerated)
+   - [6.3 Individual Testbench Execution](#individual-testbench-execution)
+   - [6.4 Clarifications](#clarifications-c-testbenches-verilog-sources-and-top-level-modules)
 
 7. [Performance & Metrics](#performance-metrics)
    - [7.1 Primary Metrics](#primary-metrics)
@@ -77,61 +74,62 @@ A comprehensive framework for benchmarking, analyzing, and comparing different E
 
 ## Features
 
-### 🚀 **Comprehensive Benchmarking**
-- **Multiple ECC Types**: Support for 25+ ECC schemes including Parity, Hamming SECDED, BCH, Reed-Solomon, CRC, Golay, LDPC, Turbo, Convolutional, Polar, Repetition, Extended Hamming, Product Codes, Concatenated Codes, Reed-Muller, Fire Codes, Spatially-Coupled LDPC, Non-Binary LDPC, Raptor Codes, Adaptive ECC, Burst Error ECC, Three-D Memory ECC, Primary-Secondary ECC, Cyclic ECC, System ECC, and Composite ECC
-- **Flexible Configuration**: Test different word lengths (4, 8, 16, 32 bits) and error patterns (single, double, burst, random)
-- **Performance Metrics**: Success rates, correction rates, detection rates, code rates, timing analysis
-- **Parallel Execution**: Multi-threaded and multi-processed benchmarking for faster results
+### 🚀 **Comprehensive Benchmarking & Dual-Track Verification**
+- **12 Verified Golden ECC Classes (`verilogs/repaired_golden/`, 13 RTL groups across widths `4`–`128`)**: Parity, Hamming SEC, Extended Hamming SECDED, CRC-8 (serial & parallel comb), Repetition (`rf=3,4`), BCH, Reed-Solomon, Golay(23,12), Polar(2W,W), Rate-1/3 Turbo(`1+D+D^2`), Rate-1/2 Structured/QC-LDPC, and Systematic Reed-Muller `RM(r,m)`
+- **14 Unpromoted Legacy Schemes (Root `verilogs/`)**: Audited via Verilator in [`results/remaining_ecc_triage.csv`](results/remaining_ecc_triage.csv) alongside the 5 promoted families
+- **Flexible Verification & Benchmarking**: Deterministic C++ `universal_driver.cpp` across 86 Verilator suites (`311,545` executions / `279,093` unique JSONL records), independent Python/mathematical oracle cross-checks (`scripts/validate_oracles.py`), and legacy Python multi-pattern sweeps (`4`–`128` bits)
+- **Performance Metrics**: Golden codec encode/decode latency & code rates plus legacy success/correction/detection metrics
 
 ### 📋 **Supported ECC Types**
 
-The framework supports a comprehensive range of Error Correction Codes, each with specific characteristics and use cases:
+The tables below classify each ECC family by whether it has been promoted to hardware-verified golden RTL (`verilogs/repaired_golden/`) or remains in the unpromoted root `verilogs/` legacy inventory:
 
 #### **Basic ECC Codes**
-| ECC Type | Class Name | Error Detection | Error Correction | Code Rate | Use Case |
-|----------|------------|----------------|------------------|-----------|----------|
-| **Parity** | `ParityECC` | Single-bit errors | None | High | Simple error detection |
-| **Repetition** | `RepetitionECC` | Multiple-bit errors | Single-bit errors | Low | High reliability, simple implementation |
-| **Hamming SECDED** | `HammingSECDEDECC` | Double-bit errors | Single-bit errors | Medium | Memory systems, moderate reliability |
+| ECC Type | Class / RTL | Error Detection | Error Correction | Code Rate | Track Status |
+|----------|-------------|----------------|------------------|-----------|--------------|
+| **Parity** | `ParityECC` / `parity_ecc.v` | Single-bit errors | None | High | ✅ Verified Golden (`w4`–`w128`) |
+| **Hamming SEC** | `hamming_sec_ecc.v` | Single-bit errors | Single-bit errors | Medium | ✅ Verified Golden (`w4`–`w128`) |
+| **Extended Hamming SECDED** | `HammingSECDEDECC` / `extended_hamming_secded_ecc.v` | Double-bit errors | Single-bit errors | Medium | ✅ Verified Golden (`w4`–`w128`) |
+| **Repetition (`rf=3,4`)** | `RepetitionECC` / `repetition_ecc.v` | Multiple-bit errors | Single-bit (majority) | Low | ✅ Verified Golden (`w4`–`w128`) |
 
 #### **Advanced ECC Codes**
-| ECC Type | Class Name | Error Detection | Error Correction | Code Rate | Use Case |
-|----------|------------|----------------|------------------|-----------|----------|
-| **BCH** | `BCHECC` | Multiple-bit errors | Multiple-bit errors | Medium-High | Storage systems, moderate complexity |
-| **Reed-Solomon** | `ReedSolomonECC` | Burst errors | Burst errors | High | Communication systems, burst error handling |
-| **CRC** | `CRCECC` | Multiple-bit errors | None (detection only) | Very High | Data integrity checking |
-| **Golay** | `GolayECC` | Triple-bit errors | Double-bit errors | Medium | Aerospace, high reliability |
+| ECC Type | Class / RTL | Error Detection | Error Correction | Code Rate | Track Status |
+|----------|-------------|----------------|------------------|-----------|--------------|
+| **BCH** | `BCHECC` / `bch_ecc.v` | Multiple-bit errors | Multiple-bit (`t=1..3+`) | Medium-High | ✅ Verified Golden (`w4`–`w128`, LUT/COMB/FSM) |
+| **Reed-Solomon** | `ReedSolomonECC` / `generated/reed_solomon_ecc_w*.v` | Burst / byte errors | Up to `2` bytes (`t=2`) | High | ✅ Verified Golden (`w4`–`w128`) |
+| **CRC-8** | `CRCECC` / `crc_ecc.v` & `crc_ecc_w*.v` | Multi-bit (bit-as-byte LFSR) | None (detection only) | Very High | ✅ Verified Golden (`w4`–`w128`, serial & comb) |
+| **Golay** | `GolayECC` / `golay_ecc.v` | Multi-bit errors | Up to `3` bits/block (`t=3`) | Medium | ✅ Verified Golden (`w4`–`w128`, Golay(23,12)) |
 
 #### **Modern ECC Codes**
-| ECC Type | Class Name | Error Detection | Error Correction | Code Rate | Use Case |
-|----------|------------|----------------|------------------|-----------|----------|
-| **LDPC** | `LDPCECC` | Multiple-bit errors | Multiple-bit errors | High | Modern communication, near-Shannon limit |
-| **Turbo** | `TurboECC` | Multiple-bit errors | Multiple-bit errors | High | 3G/4G communications, iterative decoding |
-| **Convolutional** | `ConvolutionalECC` | Multiple-bit errors | Multiple-bit errors | Medium-High | Wireless communications, streaming data |
-| **Polar** | `PolarECC` | Multiple-bit errors | Multiple-bit errors | High | 5G communications, capacity-achieving |
+| ECC Type | Class / RTL | Error Detection | Error Correction | Code Rate | Track Status |
+|----------|-------------|----------------|------------------|-----------|--------------|
+| **LDPC** | `LDPCECC` / `ldpc_ecc.v` | Syndrome parity check | Multi-bit (Layered NMS) | 1/2 | ✅ Verified Golden (`w4`–`w128`) |
+| **Turbo** | `TurboECC` / `turbo_ecc.v` | Re-encode mismatch | Multi-bit (Max-Log-MAP) | 1/3 | ✅ Verified Golden (`w4`–`w128`) |
+| **Polar** | `PolarECC` / `polar_ecc.v` | Re-encode mismatch | Multi-bit (Min-Sum SC) | 1/2 | ✅ Verified Golden (`w4`–`w128`) |
+| **Convolutional** | `ConvolutionalECC` | Multiple-bit target | Viterbi / trellis target | Medium-High | ⚠️ Legacy / Unpromoted (root `verilogs/`) |
 
-#### **Advanced ECC Codes**
-| ECC Type | Class Name | Error Detection | Error Correction | Code Rate | Use Case |
-|----------|------------|----------------|------------------|-----------|----------|
-| **Extended Hamming** | `ExtendedHammingECC` | Triple-bit errors | Double-bit errors | Medium | Enhanced memory systems |
-| **Product Code** | `ProductCodeECC` | Multiple-bit errors | Multiple-bit errors | Medium | High-reliability applications |
-| **Concatenated** | `ConcatenatedECC` | Multiple-bit errors | Multiple-bit errors | Medium | Multi-layer protection |
-| **Reed-Muller** | `ReedMullerECC` | Multiple-bit errors | Multiple-bit errors | Medium | Aerospace, high reliability |
-| **Fire Code** | `FireCodeECC` | Burst errors | Burst errors | Medium-High | Burst error correction |
-| **Spatially-Coupled LDPC** | `SpatiallyCoupledLDPCECC` | Multiple-bit errors | Multiple-bit errors | High | Advanced communication |
-| **Non-Binary LDPC** | `NonBinaryLDPCECC` | Multiple-bit errors | Multiple-bit errors | High | Higher rate codes |
-| **Raptor Code** | `RaptorCodeECC` | Multiple-bit errors | Multiple-bit errors | High | Fountain coding, streaming |
+#### **Extended & Research ECC Codes**
+| ECC Type | Class Name | Target Detection | Target Correction | Track Status |
+|----------|------------|------------------|-------------------|--------------|
+| **Extended Hamming (root)** | `ExtendedHammingECC` | Triple-bit target | Double-bit target | ⚠️ Legacy root broken (`BUILD_FAIL`); use `extended_hamming_secded_ecc.v` |
+| **Product Code** | `ProductCodeECC` | Multiple-bit | Multiple-bit | ⚠️ Legacy / Unpromoted (root `verilogs/`) |
+| **Concatenated** | `ConcatenatedECC` | Multiple-bit | Multiple-bit | ⚠️ Legacy / Unpromoted (root `verilogs/`) |
+| **Reed-Muller** | `ReedMullerECC` / `reed_muller_ecc.v` | Re-encode mismatch | Up to `t=1..7` (`RM(r,m)`) | ✅ Verified Golden (`w4`–`w128`) |
+| **Fire Code** | `FireCodeECC` | Burst errors | Burst errors | ⚠️ Legacy / Unpromoted (root `verilogs/`) |
+| **Spatially-Coupled LDPC** | `SpatiallyCoupledLDPCECC` | Multiple-bit | Multiple-bit | ⚠️ Legacy / Unpromoted (root `verilogs/`) |
+| **Non-Binary LDPC** | `NonBinaryLDPCECC` | Multiple-bit | Multiple-bit | ⚠️ Legacy / Unpromoted (root `verilogs/`) |
+| **Raptor Code** | `RaptorCodeECC` | Multiple-bit | Multiple-bit | ⚠️ Legacy / Unpromoted (root `verilogs/`) |
 
-#### **Specialized ECC Codes**
-| ECC Type | Class Name | Error Detection | Error Correction | Code Rate | Use Case |
-|----------|------------|----------------|------------------|-----------|----------|
-| **Adaptive ECC** | `AdaptiveECC` | Dynamic | Dynamic | Variable | Adaptive systems |
-| **Burst Error ECC** | `BurstErrorECC` | Burst errors | Burst errors | Medium-High | Burst error handling |
-| **Three-D Memory ECC** | `ThreeDMemoryECC` | Multiple-bit errors | Multiple-bit errors | Medium | 3D memory architectures |
-| **Primary-Secondary ECC** | `PrimarySecondaryECC` | Multiple-bit errors | Multiple-bit errors | Medium | Multi-level protection |
-| **Cyclic ECC** | `CyclicECC` | Multiple-bit errors | Multiple-bit errors | Medium | Cyclic code applications |
-| **System ECC** | `SystemECC` | Multiple-bit errors | Multiple-bit errors | Medium | System-level protection |
-| **Composite ECC** | `CompositeECC` | Multiple-bit errors | Multiple-bit errors | Medium | Composite protection schemes |
+#### **Specialized Legacy Root Schemes**
+| ECC Type | Class Name | Root Triage Outcome | Track Status |
+|----------|------------|---------------------|--------------|
+| **Adaptive ECC** | `AdaptiveECC` | Wraps SEC-only `hamming_secded_ecc.v` | ⚠️ Legacy / Unpromoted |
+| **Burst Error ECC** | `BurstErrorECC` | Broken decoder/algebra at w8 | ⚠️ Legacy / Unpromoted |
+| **Three-D Memory ECC** | `ThreeDMemoryECC` | Broken decoder/algebra at w8 | ⚠️ Legacy / Unpromoted |
+| **Primary-Secondary ECC** | `PrimarySecondaryECC` | Detection-only stub at w8 | ⚠️ Legacy / Unpromoted |
+| **Cyclic ECC** | `CyclicECC` | Partial/flag issues (`w128` build fails) | ⚠️ Legacy / Unpromoted |
+| **System ECC** | `SystemECC` | Wraps SEC-only `hamming_secded_ecc.v` | ⚠️ Legacy / Unpromoted |
+| **Composite ECC** | `CompositeECC` | Broken flag semantics at w8 | ⚠️ Legacy / Unpromoted |
 
 #### **ECC Characteristics Comparison**
 
@@ -144,7 +142,9 @@ The framework supports a comprehensive range of Error Correction Codes, each wit
 | **Error Correction** | None | Single-bit | Multi-bit | Burst | Multi-bit | Multi-bit | Multi-bit |
 | **Best Error Pattern** | Single | Single | Random | Burst | Random | Random | Random |
 
-#### **Error Pattern Handling**
+#### **Theoretical / Legacy Error Pattern Targets**
+
+> Note: This table lists intended algorithmic capabilities from the original Python simulation inventory. For hardware-verified RTL behavior (including width-dependent limits such as `SECDED` overall-parity behavior and `CRC-8` detection-only semantics), see [`results/golden_signoff_matrix.md`](results/golden_signoff_matrix.md), [`status.md`](status.md), and [`results/remaining_ecc_triage.csv`](results/remaining_ecc_triage.csv).
 
 | ECC Type | Single-Bit | Double-Bit | Burst Errors | Random Errors |
 |----------|------------|------------|--------------|---------------|
@@ -297,9 +297,9 @@ The framework supports a comprehensive range of Error Correction Codes, each wit
 - **Scenario-based Recommendations**: Best ECC for different use cases (high reliability, high efficiency, high speed, etc.)
 
 ### 🔧 **Hardware Verification**
-- **Synthesis Support**: Yosys integration for hardware cost analysis
-- **Testbench Validation**: Verilator integration for functional verification
-- **Conditional Reporting**: Only shows hardware results when tools are available
+- **Golden Verilator Regression**: C++ `universal_driver.cpp` across **86** repaired golden suites (`testbenches/run_univ_golden_all.sh`)
+- **Dual-Track & Triage Audits**: Automated comparison (`scripts/compare_dual_track.sh`, `scripts/audit_raw_track.py`, `scripts/triage_remaining_eccs.py`) separating verified `repaired_golden/` RTL from raw/unpromoted root `verilogs/`
+- **Optional Synthesis Support**: Yosys integration for generic area cell counts when `yosys` is available on `PATH` (skipped cleanly when absent)
 
 ### 📈 **Enhanced Reporting**
 - **Data-Driven Reports**: Reports based on actual benchmark results
@@ -314,204 +314,194 @@ The framework supports a comprehensive range of Error Correction Codes, each wit
 
 ## Quick Start
 
-### 1. Basic Usage
+### 1. Golden Verification & Basic Usage (Recommended)
 
-Run the complete analysis pipeline:
+Run the verified 12-class / 86-suite `repaired_golden/` hardware regression and oracle suite:
 
 ```bash
-# Run full analysis (default)
+# Default mode: run 86 golden Verilator suites, 9 oracle pytest checks, signoff export & cleanup
 ./run_all.sh
 
-# Run only theoretical analysis
-./run_all.sh -m theoretical
+# Equivalent explicit golden mode (skipping pytest oracle check if desired)
+./run_all.sh --golden
+./run_all.sh --golden --skip-oracle
 
-# Run only hardware implementation
-./run_all.sh -m hardware
+# Fast golden RTL inventory + 7-codec smoke verification (~1s; add --with-oracles for pytest)
+./run_all.sh --quick-test
 
-# Run hardware implementation without report generation
-./run_all.sh -m hardware -s
+# Measure deterministic encode/decode latency across the 7 golden Python codecs
+./run_all.sh --performance-test
 
-# Run with verbose output
-./run_all.sh -v -m full
+# Refresh raw-track autopsy, 19-scheme root triage CSV, and dual-track comparison
+./run_all.sh --triage
 ```
 
 ### 2. Python Framework Usage
 
-For direct Python framework usage:
+You can invoke the golden verification tools or legacy orchestrator directly with `/usr/bin/python3` (avoiding EDA tool wrappers on `PATH`):
 
 ```bash
-cd src
-python run_analysis.py
+# Run all 86 golden RTL simulations directly
+bash testbenches/run_univ_golden_all.sh
+
+# Run independent mathematical oracle cross-checks (9 pytest tests, 71,219 JSONL checks)
+/usr/bin/python3 -m pytest -q scripts/validate_oracles.py
+
+# Regenerate signoff matrix and root-track triage cross-reference CSVs
+/usr/bin/python3 scripts/export_golden_signoff_matrix.py
+/usr/bin/python3 scripts/triage_remaining_eccs.py --golden-sync-only
+
+# Clean temporary Verilator build artifacts (testbenches/obj_dir*)
+bash scripts/clean_verilator_builds.sh
+
+# Or drive any mode through the Python orchestrator from repo root
+/usr/bin/python3 src/run_analysis.py --quick-test
 ```
 
-This will:
-- Run benchmarks on all available ECC types
-- Perform hardware verification (if tools are available)
-- Generate comprehensive analysis and visualizations
-- Create a detailed report
+### 3. Custom Configuration (Legacy Benchmark Pipeline)
 
-### 3. Custom Configuration
-
-Create a custom configuration file (see `example_config.json`):
+When optional `pandas`, `seaborn`, `matplotlib`, and `scipy` packages are installed, create a custom JSON config file (e.g. `my_config.json`):
 
 ```json
 {
   "ecc_types": ["ParityECC", "HammingSECDEDECC", "BCHECC"],
   "word_lengths": [8, 16],
   "error_patterns": ["single", "double"],
-  "trials_per_config": 10000
+  "trials_per_config": 1000
 }
 ```
 
 Run with custom configuration:
 
 ```bash
-python run_analysis.py --config ../example_config.json
+./run_all.sh -m benchmark --config my_config.json
 ```
 
 ### 4. Selective Execution
 
-Run only specific parts of the pipeline:
+Run individual stages via `src/run_analysis.py`:
 
 ```bash
-# Run only benchmarking
-python run_analysis.py --benchmark-only
+# Golden track (86 Verilator suites + oracles + signoff matrix)
+/usr/bin/python3 src/run_analysis.py --golden
 
-# Run only hardware verification
-python run_analysis.py --hardware-only
+# Golden codec smoke tests & independent oracle validation
+/usr/bin/python3 src/run_analysis.py --quick-test
 
-# Generate report from existing data
-python run_analysis.py --report-only
+# Golden software codec throughput/latency benchmark
+/usr/bin/python3 src/run_analysis.py --performance-test
 
-# Skip hardware verification
-python run_analysis.py --skip-hardware
+# Legacy hardware audit on root verilogs/ (requires Verilator; Yosys optional)
+/usr/bin/python3 src/run_analysis.py --hardware-only
+
+# Legacy Python simulation / report stages (requires pandas, matplotlib, seaborn)
+/usr/bin/python3 src/run_analysis.py --benchmark-only
+/usr/bin/python3 src/run_analysis.py --report-only
+/usr/bin/python3 src/run_analysis.py --skip-hardware
 ```
 
 ### 5. Parallel Processing Options
 
-The framework supports multiple parallel processing modes for optimal performance:
+The legacy Python benchmark runner supports thread/process pools:
 
 ```bash
-# Use multiprocessing for true parallelism (CPU-intensive workloads)
-python run_analysis.py --use-processes --workers 8
+# Use ProcessPoolExecutor for CPU-intensive legacy Python benchmarks
+./run_all.sh -m benchmark --parallel --workers 8
 
-# Use chunked processing for memory management
-python run_analysis.py --chunked --workers 4
-
-# Auto-detect optimal settings
-python run_analysis.py --use-processes
-
-# Specify exact number of workers
-python run_analysis.py --workers 16
-
-# Performance test different modes
-python performance_test.py
+# Or pass flags directly to src/run_analysis.py
+/usr/bin/python3 src/run_analysis.py --benchmark-only --use-processes --workers 8
 ```
 
-### 6. Performance Testing and Demonstration
-
-Test and demonstrate the parallel processing capabilities:
+### 6. Concurrent Demo & Quick BCH Check
 
 ```bash
-# Quick performance test (fast)
-python quick_test.py
+# Fast BCH oracle self-test across w4..w32
+(cd src && /usr/bin/python3 test_bch_quick.py)
 
-# Concurrent execution demo (visual)
-python concurrent_demo.py
-
-# Comprehensive performance analysis
-python performance_test.py
-
-# Scalability testing
-python performance_test.py --scalability
+# Concurrent execution demonstration (requires benchmark packages)
+(cd src && /usr/bin/python3 concurrent_demo.py)
 ```
 
 ### 7. Shell Script Integration
 
-The `run_all.sh` script provides unified access to all framework features:
+Summary of common `run_all.sh` workflows:
 
 ```bash
-# Parallel processing examples
-./run_all.sh --use-processes --workers 8
-./run_all.sh --chunked --workers 4
-./run_all.sh -p auto
-./run_all.sh -m benchmark --use-processes
+# Verified golden pipeline (default)
+./run_all.sh --golden
+./run_all.sh --oracles
+./run_all.sh --triage
 
-# Performance testing examples
-./run_all.sh --performance-test
+# Codec quick verification & timing
 ./run_all.sh --quick-test
-./run_all.sh --concurrent-demo
-./run_all.sh -m performance
+./run_all.sh --performance-test
 
-# Analysis and reporting
+# Legacy Python framework modes
+./run_all.sh -m hardware
+./run_all.sh -m benchmark --parallel -w 8
 ./run_all.sh -m analysis
-./run_all.sh -m benchmark
+./run_all.sh -m report
 ```
 
 ## Setup
 
 ### Linux/macOS
 1. **Clone the repo**
-2. **Install Python dependencies:**
+2. **Core Python dependencies** (required for golden oracles, signoff, and triage scripts):
+   - System Python `3.9+`, `pytest`, `reedsolo` (optionally `galois`, `numpy`, `psutil`).
+   - `./run_all.sh` automatically skips `/eda/...` wrapper binaries and selects `/usr/bin/python3` (or active `$VIRTUAL_ENV`), or honors `PYTHON_BIN=/path/to/python3`.
+3. **Optional legacy benchmark/report Python dependencies** (needed only for `benchmark` / `analysis` / `report` / `full` modes):
    ```bash
    pip install -r requirements.txt
-   # or for advanced ECCs:
-   pip install bchlib reedsolo pandas pytest pyldpc commpy seaborn matplotlib scipy psutil
+   # Includes pandas, matplotlib, seaborn, scipy, psutil, bchlib, etc.
    ```
-3. **Install Verilator** (for hardware simulation):
+4. **Install Verilator** (required for RTL regressions and triage):
    ```bash
    sudo apt-get install verilator
    ```
-4. **Install Yosys** (for synthesis):
+5. **Install Yosys** (optional — skipped automatically if missing from `PATH`):
    ```bash
    sudo apt-get install yosys
    ```
 
 ### Windows (with WSL)
 1. **Clone the repo**
-2. **Run the Windows setup script:**
-   - Double-click `run_windows.bat` or
-   - Run `run_windows.ps1` in PowerShell
-
-   This script will:
-   - Check if WSL is installed
-   - Create a Python virtual environment in WSL
-   - Install required dependencies
-   - Run the full ECC simulation and analysis
+2. **Run inside WSL (`run_windows.bat` / `run_windows.ps1`):**
+   - Double-click `run_windows.bat` or run `run_windows.ps1` in PowerShell to launch inside WSL, or execute `./run_all.sh --golden` directly inside your WSL bash shell once `verilator` and Python deps are installed.
 
 ### Hardware Requirements
 
-#### Optional Tools
-- **Yosys**: For synthesis and area analysis
-- **Verilator**: For testbench simulation and verification
+#### Required / Optional EDA Tools
+- **Verilator** (required for hardware verification): RTL C++ simulation (`v5.036` verified)
+- **Yosys** (optional): Synthesis area estimation when present on `PATH`; `run_all.sh` and `HardwareVerifier` skip synthesis cleanly when `yosys` is unavailable.
 
 #### Installation
 ```bash
 # Ubuntu/Debian
-sudo apt-get install yosys verilator
+sudo apt-get install verilator
+sudo apt-get install yosys   # optional
 
 # macOS
-brew install yosys verilator
-
-# Windows
-# Download from official websites or use WSL
+brew install verilator
+brew install yosys           # optional
 ```
 
 ## Usage Guide
 
 ### Execution Modes
 
-| Mode | Description | Use Case |
-|------|-------------|----------|
-| `theoretical` | Python simulation + report generation | Algorithm development, performance comparison |
-| `hardware` | Verilog synthesis + Verilator simulation + report | Hardware implementation verification |
-| `full` | All modes (theoretical + hardware + report) | Complete framework validation |
-| `performance` | Performance testing and parallel processing demo | Performance optimization |
-| `benchmark` | ECC benchmarking only | Focused benchmarking |
-| `analysis` | Analysis and report generation only | Report generation from existing data |
-| `quick-test` | Quick performance test | Framework validation |
-| `concurrent-demo` | Concurrent execution demonstration | Educational demonstration |
-| `design-exploration` | Design space exploration | Primary/secondary ECC combinations |
+| Mode | Description | Dependencies |
+|------|-------------|--------------|
+| `golden` (default) | Runs `run_univ_golden_all.sh` (86 suites), `validate_oracles.py` (9 tests), signoff export, and build cleanup | Verilator + stdlib/pytest/reedsolo |
+| `oracles` | Runs `pytest -q scripts/validate_oracles.py` + `export_golden_signoff_matrix.py` | Python + pytest + reedsolo |
+| `triage` | Runs raw autopsy (`audit_raw_track.py`), 19-scheme root triage (`triage_remaining_eccs.py`), and dual-track comparison | Verilator + Python stdlib |
+| `quick-test` | Runs golden RTL inventory check + 7-codec deterministic smoke checks (`--with-oracles` adds pytest) | Python stdlib + reedsolo (+ pytest if `--with-oracles`) |
+| `performance-test` | Deterministic encode/decode latency & code-rate benchmark across the 7 golden Python codecs (`w8,w16,w32`) | Python stdlib + reedsolo |
+| `hardware` | Legacy Verilator + optional Yosys audit across root `verilogs/` | Verilator (+ optional Yosys) |
+| `benchmark` | Legacy multi-pattern simulation across `src/*_ecc.py` | Optional `pandas` + requirements |
+| `analysis` | Legacy statistical summary and plots from `benchmark_results` | Optional `pandas`, `matplotlib`, `seaborn` |
+| `report` | Generates legacy `results/ecc_analysis_report.md` | Optional `pandas`, `matplotlib` |
+| `full` | Runs full legacy pipeline (`benchmark` -> `hardware` -> `analysis` -> `report`) | Legacy Python deps + Verilator |
 
 ### Command Line Options
 
@@ -519,43 +509,53 @@ brew install yosys verilator
 
 | Option | Long Form | Description |
 |--------|-----------|-------------|
-| `-m MODE` | `--mode MODE` | Execution mode: `theoretical`, `hardware`, `full`, `performance`, `benchmark`, `analysis`, `quick-test`, `concurrent-demo`, `design-exploration` |
+| `-m MODE` | `--mode MODE` | `golden` (default), `oracles`, `triage`, `quick-test`, `performance-test`, `hardware`, `benchmark`, `analysis`, `report`, `full` |
+| | `--golden` | Run repaired_golden regression, oracle checks, and signoff export |
+| | `--oracles` | Run oracle pytest checks and signoff matrix export |
+| | `--triage` | Run raw autopsy, 19-scheme triage, and dual-track comparison |
+| | `--quick-test` | Run golden RTL inventory + 7-codec smoke checks (`~1s`) |
+| | `--performance-test` | Benchmark the 7 golden Python codecs (`results/golden_codec_performance.*`) |
+| `-p` | `--parallel` | Enable `ProcessPoolExecutor` for legacy benchmark modes |
+| `-w N` | `--workers N` | Worker count for legacy benchmark modes |
+| `-o` | `--overwrite` | Overwrite existing legacy benchmark results |
+| | `--config FILE` | Custom JSON config file for legacy benchmark modes |
+| | `--output DIR` | Output directory (default: `results`) |
+| | `--skip-hardware` | Skip hardware stage in legacy `--full` mode |
+| `-s` | `--skip-report` | Skip report stage in legacy `--full` mode |
+| | `--skip-oracle` | Skip `validate_oracles.py` during `--golden` |
+| | `--with-oracles` | Run full `validate_oracles.py` (`~3 min`) inside `--quick-test` |
+| | `--keep-builds` | Preserve `testbenches/obj_dir*` directories after `--golden` / `--triage` |
 | `-v` | `--verbose` | Enable verbose output |
-| `-s` | `--skip-report` | Skip report generation (only applicable to hardware mode) |
-| `-p MODE` | `--parallel MODE` | Parallel processing mode: `auto`, `threads`, `processes`, `chunked` |
-| `-w N` | `--workers N` | Number of workers (auto-detect if not specified) |
-| `--use-processes` | | Use multiprocessing for true parallelism |
-| `--chunked` | | Use chunked processing for memory management |
-| `--performance-test` | | Run performance testing and parallel processing demo |
-| `--quick-test` | | Run quick performance test |
-| `--concurrent-demo` | | Run concurrent execution demonstration |
-| `--overwrite` | | Overwrite existing benchmark results |
-| `--with-report` | | Generate report after benchmark |
 | `-h` | `--help` | Show help message |
 
-#### Python Script Options (`run_analysis.py`)
+#### Python Script Options (`src/run_analysis.py`)
 
 | Option | Description |
 |--------|-------------|
-| `--benchmark-only` | Run only benchmarking |
-| `--hardware-only` | Run only hardware verification |
-| `--report-only` | Generate report from existing data |
-| `--skip-hardware` | Skip hardware verification |
-| `--config FILE` | Use custom configuration file |
-| `--output DIR` | Output directory for results |
-| `--use-processes` | Use ProcessPoolExecutor instead of ThreadPoolExecutor |
-| `--workers N` | Number of workers (auto-detect if not specified) |
-| `--chunked` | Use chunked processing to manage memory better |
-| `--memory-limit FLOAT` | Memory usage limit as fraction of total RAM |
-| `--overwrite` | Overwrite existing benchmark results |
+| `--golden` / `--golden-only` | Run 86-suite `repaired_golden` regression, oracle suite, and signoff export |
+| `--quick-test` | Verify golden RTL inventory and 7 golden Python codecs (`w8,w16`) |
+| `--performance-test` | Deterministic timing benchmark across the 7 golden Python codecs |
+| `--benchmark-only` | Run only legacy Python benchmarking (`requires pandas`) |
+| `--hardware-only` | Run legacy hardware verification across root `verilogs/` |
+| `--analysis-only` | Run only legacy analysis (`requires pandas/seaborn`) |
+| `--report-only` | Generate legacy report from existing data (`requires pandas`) |
+| `--skip-oracle` | Skip pytest oracle suite in `--golden` |
+| `--with-oracles` | Include full pytest oracle suite during `--quick-test` |
+| `--keep-builds` | Keep `testbenches/obj_dir*` artifacts after `--golden` |
+| `--skip-hardware` | Skip hardware verification in `--full` mode |
+| `--config FILE` | Custom JSON benchmark configuration file |
+| `--output DIR` | Output directory for results (`default: results`) |
+| `--use-processes` | Use `ProcessPoolExecutor` instead of threads |
+| `--workers N` | Number of parallel workers |
+| `--overwrite` | Overwrite existing legacy benchmark results |
 
 ### Configuration Options
 
-#### Benchmark Configuration
+#### Benchmark Configuration (Legacy `benchmark_suite.py`)
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `ecc_types` | List[str] | All available | ECC classes to test |
+| `ecc_types` | List[str] | All available | Legacy ECC classes to test |
 | `word_lengths` | List[int] | [4, 8, 16, 32] | Data word lengths to test |
 | `error_patterns` | List[str] | ["single", "double", "burst", "random"] | Error injection patterns |
 | `trials_per_config` | int | 10000 | Number of trials per configuration |
@@ -573,33 +573,30 @@ brew install yosys verilator
 
 ## Output Files
 
-### Benchmark Results
-- `benchmark_results.json`: Detailed benchmark data
-- `benchmark_summary.json`: Summary statistics
-- `benchmark_results.csv`: CSV format for external analysis
+### Repaired Golden Verification & Triage Outputs (Live / Current)
+- `results/golden_signoff_matrix.csv` & `results/golden_signoff_matrix.md`: Per-width vector counts, coverage, and `PASS` status across all **12** verified ECC classes (**13** RTL groups, **84** matrix rows / **86** shell suites)
+- `results/raw_track_autopsy.csv`: **60**-row baseline Verilator audit of raw/unrepaired RTL (`0/60` clean `PASS`)
+- `results/remaining_ecc_triage.csv`: **19**-row Verilator triage of non-originally-golden root `verilogs/` modules, cross-referencing `golden_status` (`5` `PROMOTED`, `14` `UNPROMOTED`)
+- `results/golden_codec_performance.csv` & `.json`: Golden Python codec deterministic timing (`--performance-test`)
 
-### Analysis Visualizations
-- `ecc_performance_analysis.png`: Overall performance comparison
-- `ecc_performance_heatmap.png`: Performance heatmap by error pattern
-- `ecc_word_length_trends.png`: Performance trends vs word length
-
-### Hardware Verification
-- `hardware_verification.json`: Synthesis and testbench results
-
-### Final Report
-- `ecc_analysis_report.md`: Comprehensive analysis report
-
-### Logs
-- `results/run.log`: Complete execution log
-- `results/*/simulation.log`: Individual testbench logs (hardware mode)
+### Legacy Framework Outputs (`results/`, May 16 Pre-Repair Snapshot unless regenerated)
+- `results/benchmark_results.json`, `results/benchmark_summary.json`, `results/benchmark_results.csv`
+- `results/ecc_performance_*.png`, `results/ecc_hardware_*.png`, `results/*.pdf`
+- `results/hardware_verification.json`, `results/hardware_verification_results.json`, `results/synthesis_results.json`
+- `results/ecc_analysis_report.md`, `results/run.log`
 
 ### Individual Testbench Execution
 ```bash
-# List available testbenches
-python3 src/verilate_single.py --list
+# Run a single repaired golden family across w4..w128:
+bash testbenches/run_univ_golay_all.sh
+bash testbenches/run_univ_polar_all.sh
+bash testbenches/run_univ_turbo_all.sh
+bash testbenches/run_univ_ldpc_all.sh
+bash testbenches/run_univ_rm_all.sh
 
-# Run specific testbench
-python3 src/verilate_single.py <testbench_name>
+# Legacy single-testbench helper for root verilogs/*_encoder.v files:
+/usr/bin/python3 src/verilate_single.py --list
+/usr/bin/python3 src/verilate_single.py <testbench_name>
 ```
 
 ### Clarifications: C Testbenches, Verilog Sources, and Top‑Level Modules
@@ -1243,35 +1240,23 @@ class NextGenCommunicationECC(ECCBase):
 
 ### Comprehensive Shell Script Examples
 
-The `run_all.sh` script provides a unified interface for all framework operations:
+The `run_all.sh` script provides a unified interface across both the verified `repaired_golden` track and the legacy analysis pipeline:
 
 ```bash
-# Basic operations
-./run_all.sh                                    # Full analysis (default)
-./run_all.sh -m theoretical                     # Theoretical analysis only
-./run_all.sh -m hardware                        # Hardware analysis only
-./run_all.sh -m hardware -s                     # Hardware without report
+# Verified golden track (recommended)
+./run_all.sh                                    # Runs golden regression + 9 oracle tests + signoff export
+./run_all.sh --golden                           # Same as default
+./run_all.sh --oracles                          # Pytest oracle suite + signoff CSV/MD regeneration
+./run_all.sh --triage                           # Raw autopsy + 19-scheme triage CSV + dual-track comparison
+./run_all.sh --quick-test                       # Fast 7-codec smoke check + oracle suite
+./run_all.sh --performance-test                 # Timing benchmark for golden Python codecs
 
-# Parallel processing
-./run_all.sh --use-processes --workers 8        # Multiprocessing with 8 workers
-./run_all.sh --chunked --workers 4              # Chunked processing
-./run_all.sh -p auto                            # Auto-detect optimal settings
-./run_all.sh -m benchmark --use-processes       # Benchmark with multiprocessing
-
-# Performance testing
-./run_all.sh --quick-test                       # Quick framework validation
-./run_all.sh --concurrent-demo                  # Visual concurrent execution demo
-./run_all.sh -m performance                     # Comprehensive performance analysis
-
-# Analysis and reporting
-./run_all.sh -m analysis                        # Generate report from existing data
-./run_all.sh -m benchmark                       # Run benchmarks only
-
-# Design exploration
-./run_all.sh -m design-exploration              # Explore ECC combinations
-
-# Verbose and debugging
-./run_all.sh -v -m full                         # Verbose full analysis
+# Legacy Python framework modes (require optional pandas/matplotlib/seaborn for benchmark/analysis/report)
+./run_all.sh -m hardware                        # Root verilogs/ Verilator + optional Yosys audit
+./run_all.sh -m benchmark --parallel -w 8       # Benchmark legacy src/*_ecc.py with 8 processes
+./run_all.sh -m analysis                        # Generate charts from existing benchmark results
+./run_all.sh -m report                          # Regenerate legacy ecc_analysis_report.md
+./run_all.sh -m full -s                         # Full legacy pipeline skipping report generation
 ./run_all.sh --help                             # Show all options
 ```
 
@@ -1325,57 +1310,33 @@ done
 
 ## Use Cases by Mode
 
-### Theoretical Mode
-- Algorithm development and testing
-- Performance comparison of different ECC codes
-- Educational purposes
-- Quick validation of ECC parameters
+### Golden Mode (`--golden`, default)
+- Verified hardware-oracle co-validation across all **12** `repaired_golden/` ECC classes (**86** Verilator suites)
+- Mathematical / independent oracle confirmation (`scripts/validate_oracles.py`)
+- Automated regeneration of [`results/golden_signoff_matrix.csv`](results/golden_signoff_matrix.csv) and [`results/golden_signoff_matrix.md`](results/golden_signoff_matrix.md)
 
-### Hardware Mode
-- Hardware implementation verification
-- Synthesis optimization
-- Area and timing analysis
-- FPGA/ASIC design validation
+### Triage Mode (`--triage`)
+- Autopsy auditing of raw `d96ee52` / `raw_llm_generated/` RTL (`results/raw_track_autopsy.csv`)
+- Root `verilogs/` Verilator classification synced with `repaired_golden/` promotions (`results/remaining_ecc_triage.csv`)
 
-### Full Mode
-- Complete ECC framework validation
-- Research publications
-- Comprehensive performance analysis
-- Documentation generation
+### Hardware Mode (`-m hardware`)
+- Root `verilogs/` Verilator simulation + optional Yosys area analysis when `yosys` is available on `PATH`
 
-### Performance Mode
-- Performance optimization
-- Scalability testing
-- Parallel processing evaluation
-- System resource analysis
+### Performance & Quick-Test Modes (`--performance-test`, `--quick-test`)
+- Fast sanity verification (`--quick-test`) across all 12 golden RTL classes, 7 golden Python codecs, and pytest oracles
+- Deterministic software codec latency & rate measurements (`--performance-test`) saved to `results/golden_codec_performance.{csv,json}`
 
-### Quick Test Mode
-- Framework validation
-- Quick functionality verification
-- Development testing
-- CI/CD integration
-
-### Concurrent Demo Mode
-- Educational demonstrations
-- Parallel processing visualization
-- Framework showcase
-- Training and tutorials
-
-### Design Exploration Mode
-- Primary/secondary ECC combinations
-- Design space exploration
-- Multi-level ECC analysis
-- Advanced ECC architectures
+### Legacy Benchmark / Analysis / Full Modes (`-m benchmark`, `-m analysis`, `-m full`)
+- Multi-pattern Python sweeps and visualization generation (requires `pip install -r requirements.txt`)
 
 ## Performance Considerations
 
-- **Theoretical mode**: Fastest execution, suitable for algorithm development
-- **Hardware mode**: Moderate execution time, includes synthesis and simulation
-- **Full mode**: Longest execution time, comprehensive analysis
-- **Parallel processing**: Significantly faster execution for large datasets
-- **Quick test mode**: Very fast execution for framework validation
-- **Concurrent demo mode**: Fast execution with visual feedback
-- **Design exploration mode**: Variable execution time based on exploration scope
+- **Quick-Test Mode (`--quick-test`)**: Runs in ~1–2 seconds for rapid iteration (`--with-oracles` adds ~3 min full corpus verification)
+- **Oracles Mode (`--oracles`)**: Runs all 9 pytest checks (`71,219` JSONL cross-checks; ~3 min) + signoff export
+- **Golden Mode (`--golden`)**: Compiles and runs all 86 Verilator suites + oracles + build cleanup
+- **Performance-Test Mode (`--performance-test`)**: Benchmarks the 7 golden Python codecs in seconds without pandas
+- **Triage Mode (`--triage`)**: Rebuilds and probes raw + root schemes across `w4`–`w128` (several minutes)
+- **Legacy Full Mode (`-m full`)**: Runs multi-trial Python benchmarks + legacy Verilator/Yosys audit + plots
 
 ## Troubleshooting
 
@@ -1433,10 +1394,10 @@ Enable verbose output:
 
 ```bash
 # Python script verbose mode
-python run_analysis.py --debug
+/usr/bin/python3 src/run_analysis.py --quick-test --verbose
 
 # Shell script verbose mode
-./run_all.sh -v -m full
+./run_all.sh -v --quick-test
 ```
 
 ## Contributing
@@ -1487,41 +1448,35 @@ For issues and questions:
 This comprehensive ECC Analysis Framework provides a complete solution for error correction code evaluation, optimization, and implementation. The framework supports:
 
 ### **Key Capabilities**
-- **25+ ECC Types**: From basic parity to advanced quantum-resistant codes
-- **Advanced Analysis**: Statistical analysis, performance optimization, and ML integration
-- **Design Space Exploration**: Multi-level ECC architectures and adaptive systems
-- **Hardware Verification**: Synthesis and testbench validation
-- **Parallel Processing**: High-performance benchmarking and analysis
-- **Research Applications**: Quantum-resistant, neuromorphic, and AI-optimized ECC
+- **12 Verified Golden ECC Classes (`verilogs/repaired_golden/`)**: Parity, Hamming SEC, Extended Hamming SECDED, CRC-8 (serial & comb), Repetition (`rf=3,4`), BCH, Reed-Solomon, Golay(23,12), Polar(2W,W), Rate-1/3 Turbo, Rate-1/2 QC-LDPC, and Systematic Reed-Muller (`86` passing Verilator suites)
+- **Dual-Track Transparency**: Preserved `raw_llm_generated/` autopsy (`0/60` clean pass) and `19`-scheme root `verilogs/` triage (`5` promoted, `14` unpromoted)
+- **Independent Oracle Validation**: Pure algebraic / reference checks (`scripts/validate_oracles.py`) across all `78` JSONL datasets
+- **Hardware Verification**: Verilator RTL testbench verification (`universal_driver.cpp`) with optional Yosys synthesis when available
+- **Legacy Extensible Framework**: Python simulation, parallel benchmarking, and report scripts for continued ECC exploration
 
 ### **Application Domains**
-- **Memory Systems**: DDR/HBM ECC optimization
-- **Communication**: 5G/6G and wireless systems
-- **Storage**: High-reliability data protection
-- **Embedded Systems**: IoT and edge computing
-- **AI/ML**: Approximate computing and neural networks
-- **Aerospace**: High-reliability applications
+- **Memory Systems**: Parity, Hamming SEC, Extended Hamming SECDED
+- **Storage Systems**: BCH, Reed-Solomon
+- **Communication**: Rate-1/2 Structured/QC-LDPC, Rate-1/3 Turbo, Polar(2W,W), Reed-Muller
+- **High-Speed Integrity**: Serial and Combinational CRC-8, Repetition
 
 ### **Future Directions**
-- **Quantum Computing**: Post-quantum cryptography integration
-- **Neuromorphic Computing**: Brain-inspired error correction
-- **Edge AI**: Optimized ECC for edge devices
-- **6G Communications**: Next-generation wireless ECC
-- **Advanced Memory**: 3D and emerging memory technologies
+- **Remaining Unpromoted Root Families**: Promoting valid codecs from the 14 unpromoted legacy root schemes (`Convolutional`, `Product Code`, `Fire Code`, `Cyclic`, `Concatenated`, `Raptor`, `Spatially-Coupled LDPC`, `Non-Binary LDPC`, etc.) into `repaired_golden/`
+- **Quantum / AI / 6G Codes**: Domain-specific ECC benchmarks under verifiable golden vector suites
 
 ### **Getting Started**
 ```bash
-# Quick start
+# Default verified golden pipeline (86 Verilator suites + 9 oracle tests)
 ./run_all.sh
 
-# Advanced analysis
-./run_all.sh -m theoretical --use-processes --workers 8
+# Fast verification (~1-2s; add --with-oracles for pytest)
+./run_all.sh --quick-test
 
-# Design exploration
-./run_all.sh -m design-exploration
-
-# Performance testing
+# Deterministic benchmark across the 7 golden Python codecs
 ./run_all.sh --performance-test
+
+# Re-run root triage and dual-track comparison
+./run_all.sh --triage
 ```
 
 The framework is designed to be extensible, allowing researchers and engineers to add new ECC types, analysis methods, and optimization strategies. Whether you're developing new error correction codes, optimizing existing implementations, or exploring novel applications, this framework provides the tools and infrastructure needed for comprehensive ECC analysis and development.

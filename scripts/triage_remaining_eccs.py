@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Comprehensive RTL triage harness for the 19 non-golden ECC families.
+"""Comprehensive RTL triage harness for the 19 legacy root verilogs/ ECC families.
 
-Compiles each family in verilogs/ (and verilogs/generated/) using Verilator
-inside a temporary /tmp directory cleaned up on exit, then runs deterministic
-functional probes via a C++ harness:
+Evaluates the legacy root/unrepaired implementations in verilogs/ (and
+verilogs/generated/) using Verilator inside a temporary /tmp directory cleaned
+up on exit, then runs deterministic functional probes via a C++ harness:
   - Build & Verilator lint status across standard widths (4, 8, 16, 32, 64, 128)
   - Clean encode -> decode round-trip & idle/isolation behavior at DATA_WIDTH=8
   - Codeword uniqueness over all 256 8-bit inputs
@@ -11,6 +11,12 @@ functional probes via a C++ harness:
   - Exhaustive 2-bit error sweep over active codeword width
   - Burst-3 and sampled 3-bit error sweep
   - Width scaling smoke check (4, 8, 16, 32, 64, 128)
+
+Each row also cross-references live promotion status in
+verilogs/repaired_golden/ and results/golden_signoff_matrix.csv (5 of the 19
+families—golay_ecc, polar_ecc, turbo_ecc, ldpc_ecc, reed_muller_ecc—have been
+repaired and promoted to golden, leaving 14 unpromoted families in root
+verilogs/).
 
 Outputs results/remaining_ecc_triage.csv and prints a compact summary table.
 """
@@ -31,6 +37,8 @@ from typing import Dict, List, Optional, Tuple
 REPO_ROOT = Path(__file__).resolve().parent.parent
 VERILOGS_DIR = REPO_ROOT / "verilogs"
 GENERATED_DIR = VERILOGS_DIR / "generated"
+REPAIRED_GOLDEN_DIR = VERILOGS_DIR / "repaired_golden"
+GOLDEN_SIGNOFF_CSV = REPO_ROOT / "results" / "golden_signoff_matrix.csv"
 RESULTS_CSV = REPO_ROOT / "results" / "remaining_ecc_triage.csv"
 
 STANDARD_WIDTHS = [4, 8, 16, 32, 64, 128]
@@ -136,6 +144,131 @@ SCHEMES: List[SchemeSpec] = [
     SchemeSpec("three_d_memory_ecc", "parametric"),
     SchemeSpec("composite_ecc", "parametric"),
 ]
+
+# Promoted root schemes -> (signoff module label, golden wrapper relpath, runner relpath, summary)
+PROMOTED_GOLDEN_SPEC: Dict[str, Tuple[str, str, str, str]] = {
+    "golay_ecc": (
+        "Golay",
+        "verilogs/repaired_golden/golay_ecc.v",
+        "testbenches/run_univ_golay_all.sh",
+        "Golay(23,12), t=3",
+    ),
+    "polar_ecc": (
+        "Polar",
+        "verilogs/repaired_golden/polar_ecc.v",
+        "testbenches/run_univ_polar_all.sh",
+        "Polar(2W,W), d_min=4..16",
+    ),
+    "turbo_ecc": (
+        "Turbo",
+        "verilogs/repaired_golden/turbo_ecc.v",
+        "testbenches/run_univ_turbo_all.sh",
+        "Rate-1/3 Turbo(1+D+D^2)",
+    ),
+    "ldpc_ecc": (
+        "LDPC",
+        "verilogs/repaired_golden/ldpc_ecc.v",
+        "testbenches/run_univ_ldpc_all.sh",
+        "Rate-1/2 Structured/QC-LDPC",
+    ),
+    "reed_muller_ecc": (
+        "RM",
+        "verilogs/repaired_golden/reed_muller_ecc.v",
+        "testbenches/run_univ_rm_all.sh",
+        "Systematic RM(r,m)",
+    ),
+}
+
+
+def load_golden_signoff_counts() -> Dict[str, int]:
+    """Count PASS widths per module label in results/golden_signoff_matrix.csv."""
+    counts: Dict[str, int] = {}
+    if not GOLDEN_SIGNOFF_CSV.exists():
+        return counts
+    with GOLDEN_SIGNOFF_CSV.open("r", newline="", encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            if row.get("pass") == "PASS":
+                mod = row.get("module", "")
+                counts[mod] = counts.get(mod, 0) + 1
+    return counts
+
+
+def resolve_golden_promotion(scheme_name: str, signoff_counts: Dict[str, int]) -> Tuple[str, str]:
+    """Verify whether a triaged scheme has a complete promoted golden artifact set."""
+    spec = PROMOTED_GOLDEN_SPEC.get(scheme_name)
+    if spec is None:
+        return "UNPROMOTED", "—"
+    mod_label, rtl_rel, runner_rel, summary = spec
+    rtl_ok = (REPO_ROOT / rtl_rel).exists()
+    gen_ok = all(
+        (REPAIRED_GOLDEN_DIR / "generated" / f"{scheme_name}_w{w}.v").exists()
+        for w in STANDARD_WIDTHS
+    )
+    runner_ok = (REPO_ROOT / runner_rel).exists()
+    pass_count = signoff_counts.get(mod_label, 0)
+    if rtl_ok and gen_ok and runner_ok and pass_count == len(STANDARD_WIDTHS):
+        return (
+            "PROMOTED",
+            f"{rtl_rel} | {runner_rel} ({pass_count}/{len(STANDARD_WIDTHS)} PASS; {summary})",
+        )
+    missing: List[str] = []
+    if not rtl_ok:
+        missing.append("wrapper")
+    if not gen_ok:
+        missing.append("generated_widths")
+    if not runner_ok:
+        missing.append("runner")
+    if pass_count != len(STANDARD_WIDTHS):
+        missing.append(f"signoff={pass_count}/{len(STANDARD_WIDTHS)}")
+    return "PROMOTION_INCOMPLETE", f"{rtl_rel} (missing: {', '.join(missing)})"
+
+
+def sync_existing_csv(selected_names: Optional[set]) -> None:
+    """Refresh golden_status / golden_reference columns on existing remaining_ecc_triage.csv."""
+    if not RESULTS_CSV.exists():
+        raise FileNotFoundError(f"{RESULTS_CSV} not found; run without --golden-sync-only first.")
+    signoff_counts = load_golden_signoff_counts()
+    with RESULTS_CSV.open("r", newline="", encoding="utf-8") as fh:
+        existing_rows = list(csv.DictReader(fh))
+    if not existing_rows:
+        raise ValueError(f"{RESULTS_CSV} is empty.")
+
+    base_fields = [
+        k for k in existing_rows[0].keys()
+        if k not in ("golden_status", "golden_reference")
+    ]
+    if "notes" in base_fields:
+        notes_idx = base_fields.index("notes")
+        fieldnames = (
+            base_fields[:notes_idx]
+            + ["golden_status", "golden_reference"]
+            + base_fields[notes_idx:]
+        )
+    else:
+        fieldnames = base_fields + ["golden_status", "golden_reference"]
+
+    updated_rows: List[Dict[str, str]] = []
+    for row in existing_rows:
+        name = row["scheme"]
+        if selected_names is None or name in selected_names:
+            g_status, g_ref = resolve_golden_promotion(name, signoff_counts)
+            row["golden_status"] = g_status
+            row["golden_reference"] = g_ref
+        elif "golden_status" not in row:
+            row["golden_status"] = "UNPROMOTED"
+            row["golden_reference"] = "—"
+        updated_rows.append({fn: row.get(fn, "") for fn in fieldnames})
+
+    with RESULTS_CSV.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(updated_rows)
+
+    promoted = sum(1 for r in updated_rows if r.get("golden_status") == "PROMOTED")
+    print(
+        f"Synchronized golden cross-references in {RESULTS_CSV} "
+        f"({promoted}/{len(updated_rows)} promoted, {len(updated_rows) - promoted} unpromoted)"
+    )
 
 CPP_DRIVER_TEMPLATE = r'''
 #include <verilated.h>
@@ -758,16 +891,28 @@ def classify_scheme(spec: SchemeSpec, w8_kv: Dict[str, str], widths_ok: int) -> 
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Triage 19 non-golden Verilator ECC families")
+    parser = argparse.ArgumentParser(
+        description="Triage the 19 legacy root verilogs/ ECC families and cross-reference repaired_golden promotions"
+    )
     parser.add_argument("--schemes", nargs="*", help="Subset of scheme names to run")
     parser.add_argument("--skip-scaling", action="store_true", help="Only run full DATA_WIDTH=8 triage")
+    parser.add_argument(
+        "--golden-sync-only",
+        action="store_true",
+        help="Refresh golden_status/golden_reference columns on existing CSV without rerunning Verilator",
+    )
     args = parser.parse_args()
 
+    wanted = set(args.schemes) if args.schemes else None
+    if args.golden_sync_only:
+        sync_existing_csv(wanted)
+        return
+
     selected = SCHEMES
-    if args.schemes:
-        wanted = set(args.schemes)
+    if wanted is not None:
         selected = [s for s in SCHEMES if s.name in wanted]
 
+    signoff_counts = load_golden_signoff_counts()
     RESULTS_CSV.parent.mkdir(parents=True, exist_ok=True)
     rows: List[Dict[str, object]] = []
 
@@ -825,6 +970,8 @@ def main() -> None:
                 f"  widths build={len(widths_build_list)}/6 clean={len(widths_clean_list)}/6 "
                 f"1b_data={len(widths_err1_list)}/6 => {classification}"
             )
+            g_status, g_ref = resolve_golden_promotion(spec.name, signoff_counts)
+            print(f"  golden={g_status} ({g_ref})")
 
             rows.append(
                 {
@@ -860,16 +1007,22 @@ def main() -> None:
                     "widths_clean_ok": ",".join(str(w) for w in widths_clean_list),
                     "widths_1bit_data_ok": ",".join(str(w) for w in widths_err1_list),
                     "classification": classification,
+                    "golden_status": g_status,
+                    "golden_reference": g_ref,
                     "notes": notes,
                 }
             )
 
     if rows:
-        with RESULTS_CSV.open("w", newline="") as fh:
+        with RESULTS_CSV.open("w", newline="", encoding="utf-8") as fh:
             writer = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
             writer.writeheader()
             writer.writerows(rows)
-        print(f"\nWrote triage report to {RESULTS_CSV}")
+        promoted = sum(1 for r in rows if r["golden_status"] == "PROMOTED")
+        print(
+            f"\nWrote triage report to {RESULTS_CSV} "
+            f"({promoted}/{len(rows)} promoted to repaired_golden, {len(rows) - promoted} remaining unpromoted)"
+        )
 
 
 if __name__ == "__main__":

@@ -1,0 +1,233 @@
+[
+  {
+    "codec": "BCH",
+    "width": 8,
+    "codeword_bits": 15,
+    "code_rate": 0.5333,
+    "trials": 100,
+    "encode_us": 52.17,
+    "decode_us": 128.82,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "BCH",
+    "width": 16,
+    "codeword_bits": 31,
+    "code_rate": 0.5161,
+    "trials": 100,
+    "encode_us": 233.02,
+    "decode_us": 374.73,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "BCH",
+    "width": 32,
+    "codeword_bits": 63,
+    "code_rate": 0.5079,
+    "trials": 100,
+    "encode_us": 811.45,
+    "decode_us": 956.19,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "Reed-Solomon",
+    "width": 8,
+    "codeword_bits": 40,
+    "code_rate": 0.2,
+    "trials": 100,
+    "encode_us": 55.23,
+    "decode_us": 108.32,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "Reed-Solomon",
+    "width": 16,
+    "codeword_bits": 48,
+    "code_rate": 0.3333,
+    "trials": 100,
+    "encode_us": 63.78,
+    "decode_us": 125.23,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "Reed-Solomon",
+    "width": 32,
+    "codeword_bits": 64,
+    "code_rate": 0.5,
+    "trials": 100,
+    "encode_us": 78.03,
+    "decode_us": 158.15,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "Golay(23,12)",
+    "width": 8,
+    "codeword_bits": 23,
+    "code_rate": 0.3478,
+    "trials": 100,
+    "encode_us": 8.66,
+    "decode_us": 9.86,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "Golay(23,12)",
+    "width": 16,
+    "codeword_bits": 46,
+    "code_rate": 0.3478,
+    "trials": 100,
+    "encode_us": 15.91,
+    "decode_us": 17.81,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "Golay(23,12)",
+    "width": 32,
+    "codeword_bits": 92,
+    "code_rate": 0.3478,
+    "trials": 100,
+    "encode_us": 30.96,
+    "decode_us": 33.53,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "Polar(2W,W)",
+    "width": 8,
+    "codeword_bits": 16,
+    "code_rate": 0.5,
+    "trials": 100,
+    "encode_us": 38.23,
+    "decode_us": 175.89,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "Polar(2W,W)",
+    "width": 16,
+    "codeword_bits": 32,
+    "code_rate": 0.5,
+    "trials": 100,
+    "encode_us": 80.87,
+    "decode_us": 396.29,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "Polar(2W,W)",
+    "width": 32,
+    "codeword_bits": 64,
+    "code_rate": 0.5,
+    "trials": 100,
+    "encode_us": 172.91,
+    "decode_us": 877.47,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "Turbo(1+D+D^2)",
+    "width": 8,
+    "codeword_bits": 24,
+    "code_rate": 0.3333,
+    "trials": 100,
+    "encode_us": 21.19,
+    "decode_us": 1684.97,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "Turbo(1+D+D^2)",
+    "width": 16,
+    "codeword_bits": 48,
+    "code_rate": 0.3333,
+    "trials": 100,
+    "encode_us": 37.73,
+    "decode_us": 3180.86,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "Turbo(1+D+D^2)",
+    "width": 32,
+    "codeword_bits": 96,
+    "code_rate": 0.3333,
+    "trials": 100,
+    "encode_us": 71.5,
+    "decode_us": 6324.02,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "LDPC(Rate-1/2)",
+    "width": 8,
+    "codeword_bits": 16,
+    "code_rate": 0.5,
+    "trials": 100,
+    "encode_us": 4.18,
+    "decode_us": 210.34,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "LDPC(Rate-1/2)",
+    "width": 16,
+    "codeword_bits": 32,
+    "code_rate": 0.5,
+    "trials": 100,
+    "encode_us": 7.49,
+    "decode_us": 355.6,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "LDPC(Rate-1/2)",
+    "width": 32,
+    "codeword_bits": 64,
+    "code_rate": 0.5,
+    "trials": 100,
+    "encode_us": 13.77,
+    "decode_us": 543.47,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "Reed-Muller",
+    "width": 8,
+    "codeword_bits": 16,
+    "code_rate": 0.5,
+    "trials": 100,
+    "encode_us": 4.58,
+    "decode_us": 80.66,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "Reed-Muller",
+    "width": 16,
+    "codeword_bits": 32,
+    "code_rate": 0.5,
+    "trials": 100,
+    "encode_us": 7.74,
+    "decode_us": 223.05,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  },
+  {
+    "codec": "Reed-Muller",
+    "width": 32,
+    "codeword_bits": 64,
+    "code_rate": 0.5,
+    "trials": 100,
+    "encode_us": 14.04,
+    "decode_us": 648.86,
+    "clean_pass": "100/100",
+    "err1_pass": "100/100"
+  }
+]

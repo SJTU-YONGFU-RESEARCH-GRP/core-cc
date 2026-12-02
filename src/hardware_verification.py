@@ -641,55 +641,66 @@ class HardwareVerifier:
         # 2. Synthesis (Yosys) - Proceeding after all verifications
         print("\n=== STEP 2: Multi-Width Synthesis (Yosys) ===")
         yosys_start = time.time()
-        for module_name in TARGET_MODULES:
-            tb_name = f"{module_name}_tb"
-            # Get Verilog dependencies from TB_TO_MODULES
-            if tb_name in self.TB_TO_MODULES:
-                module_files = self.TB_TO_MODULES[tb_name]
-                verilog_files = []
-                for mf in module_files:
-                    vf = self.verilog_dir / mf
-                    if vf.exists():
-                        verilog_files.append(str(vf))
-                
-                if verilog_files:
-                    print(f"Synthesizing {module_name} across widths...")
-                    synthesis_multi_width[module_name] = {}
-                    primary_result = None
+        if not yosys_available:
+            print("Yosys not found on PATH; skipping synthesis stage (optional for Verilator simulation).")
+            for module_name in TARGET_MODULES:
+                synthesis_multi_width[module_name] = {w: None for w in widths}
+                synthesis_results[module_name] = SynthesisResult(
+                    module_name=module_name,
+                    verilog_file=str(self.verilog_dir / f"{module_name}.v"),
+                    synthesis_available=False,
+                    error_message="Yosys not available",
+                )
+        else:
+            for module_name in TARGET_MODULES:
+                tb_name = f"{module_name}_tb"
+                # Get Verilog dependencies from TB_TO_MODULES
+                if tb_name in self.TB_TO_MODULES:
+                    module_files = self.TB_TO_MODULES[tb_name]
+                    verilog_files = []
+                    for mf in module_files:
+                        vf = self.verilog_dir / mf
+                        if vf.exists():
+                            verilog_files.append(str(vf))
                     
-                    for w in widths:
-                        # Check for generated width-specific file (e.g., bch_ecc_w32.v)
-                        current_verilog_files = list(verilog_files)
-                        gen_file = self.verilog_dir / "generated" / f"{module_name}_w{w}.v"
-                        if gen_file.exists():
-                            current_verilog_files.append(str(gen_file))
+                    if verilog_files:
+                        print(f"Synthesizing {module_name} across widths...")
+                        synthesis_multi_width[module_name] = {}
+                        primary_result = None
                         
-                        result = self.verify_synthesis_with_width(current_verilog_files, w, module_name)
-                        synthesis_multi_width[module_name][w] = result.area_cells
-                        if w == 32 or primary_result is None: # Use 32-bit as primary if available
-                            primary_result = result
-                    
-                    synthesis_results[module_name] = primary_result
-                else:
-                    print(f"Warning: No Verilog files found for {module_name}")
-            else:
-                # Fallback to single file if no mapping
-                verilog_file = self.verilog_dir / f"{module_name}.v"
-                if verilog_file.exists():
-                    print(f"Synthesizing {module_name} (no dependency map)...")
-                    synthesis_multi_width[module_name] = {}
-                    primary_result = None
-                    for w in widths:
-                        current_verilog_files = [str(verilog_file)]
-                        gen_file = self.verilog_dir / "generated" / f"{module_name}_w{w}.v"
-                        if gen_file.exists():
-                            current_verilog_files.append(str(gen_file))
+                        for w in widths:
+                            # Check for generated width-specific file (e.g., bch_ecc_w32.v)
+                            current_verilog_files = list(verilog_files)
+                            gen_file = self.verilog_dir / "generated" / f"{module_name}_w{w}.v"
+                            if gen_file.exists():
+                                current_verilog_files.append(str(gen_file))
                             
-                        result = self.verify_synthesis_with_width(current_verilog_files, w, module_name)
-                        synthesis_multi_width[module_name][w] = result.area_cells
-                        if w == 32 or primary_result is None:
-                            primary_result = result
-                    synthesis_results[module_name] = primary_result
+                            result = self.verify_synthesis_with_width(current_verilog_files, w, module_name)
+                            synthesis_multi_width[module_name][w] = result.area_cells
+                            if w == 32 or primary_result is None: # Use 32-bit as primary if available
+                                primary_result = result
+                        
+                        synthesis_results[module_name] = primary_result
+                    else:
+                        print(f"Warning: No Verilog files found for {module_name}")
+                else:
+                    # Fallback to single file if no mapping
+                    verilog_file = self.verilog_dir / f"{module_name}.v"
+                    if verilog_file.exists():
+                        print(f"Synthesizing {module_name} (no dependency map)...")
+                        synthesis_multi_width[module_name] = {}
+                        primary_result = None
+                        for w in widths:
+                            current_verilog_files = [str(verilog_file)]
+                            gen_file = self.verilog_dir / "generated" / f"{module_name}_w{w}.v"
+                            if gen_file.exists():
+                                current_verilog_files.append(str(gen_file))
+                                
+                            result = self.verify_synthesis_with_width(current_verilog_files, w, module_name)
+                            synthesis_multi_width[module_name][w] = result.area_cells
+                            if w == 32 or primary_result is None:
+                                primary_result = result
+                        synthesis_results[module_name] = primary_result
         yosys_elapsed = time.time() - yosys_start
         total_elapsed = verilator_elapsed + yosys_elapsed
         n_modules = len(TARGET_MODULES)

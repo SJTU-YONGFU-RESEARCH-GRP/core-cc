@@ -282,8 +282,9 @@ Full per-width breakdown: [`results/golden_signoff_matrix.csv`](results/golden_s
 | `dataset/generate_vectors.py` | Core vector oracle / JSONL emitter |
 | `scripts/validate_oracles.py` | Independent oracle validation (`reedsolo`, GF(2)[x], H-matrix, JSONL cross-check) |
 | `scripts/audit_raw_track.py` | Full raw-track + `d96ee52` BCH Verilator autopsy runner |
-| `scripts/triage_remaining_eccs.py` | Static + Verilator RTL triage of the 19 non-golden root families |
+| `scripts/triage_remaining_eccs.py` | Static + Verilator RTL triage of the 19 legacy root families with live `repaired_golden` cross-references (`5` promoted, `14` unpromoted) |
 | `scripts/export_golden_signoff_matrix.py` | Export sign-off table (MD + CSV) |
+| `run_all.sh` / `src/run_analysis.py` | Unified runner defaulting to `--golden` (86 Verilator suites + 9 oracle tests) with `--quick-test`, `--performance-test`, `--triage`, and legacy analysis modes |
 
 ---
 
