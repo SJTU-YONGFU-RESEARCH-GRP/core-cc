@@ -228,4 +228,16 @@ if [[ -f "$FIRE_DS" ]]; then
   echo
 fi
 
+CYCLIC_DS="$ROOT/dataset/core_cc_vectors_cyclic_w${WIDTH}_$([[ ${WIDTH} -le 8 ]] && echo exhaust || echo crv).jsonl"
+if [[ -f "$CYCLIC_DS" ]]; then
+  echo "## Cyclic Code (shortened cyclic / CRC-32C)"
+  echo "[1] Universal driver + raw generated (expected FAIL: broken LFSR / single-bit stub):"
+  run_univ_ds raw_llm_generated TEST_CYCLIC "cyclic_ecc_w${WIDTH}" "$CYCLIC_DS" "-Wno-EOFNEWLINE" \
+    "$RAW/generated/cyclic_ecc_w${WIDTH}.v"
+  echo "[2] Universal driver + golden repaired w${WIDTH}:"
+  run_univ_ds repaired_golden TEST_CYCLIC "cyclic_ecc_w${WIDTH}" "$CYCLIC_DS" "-Wno-EOFNEWLINE" \
+    "$GOLD/generated/cyclic_ecc_w${WIDTH}.v"
+  echo
+fi
+
 echo "Done."

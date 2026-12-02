@@ -140,6 +140,23 @@ def main() -> None:
             "Clean + isolation + 1-bit + exhaustive burst 2..4 + CRV 2..4-bit (b=3, r=10)",
             f"generated/fire_code_ecc_w{w}.v")
 
+    add(rows, "Cyclic", 4, "core_cc_vectors_cyclic_w4_exhaust.jsonl",
+        "All clean + isolation + exhaustive 1/2/3-bit (x^4+x+1, t=1, d_min=3)",
+        "generated/cyclic_ecc_w4.v")
+    add(rows, "Cyclic", 8, "core_cc_vectors_cyclic_w8_exhaust.jsonl",
+        "All clean + isolation + exhaustive 1/2/3-bit + 4-bit (CRC-8-CCITT, t=1, d_min=4)",
+        "generated/cyclic_ecc_w8.v")
+    add(rows, "Cyclic", 16, "core_cc_vectors_cyclic_w16_crv.jsonl",
+        "Clean + isolation + exhaustive 1/2-bit + CRV 3..5-bit (CRC-16-T10-DIF, t=2, d_min>=6)",
+        "generated/cyclic_ecc_w16.v")
+    add(rows, "Cyclic", 32, "core_cc_vectors_cyclic_w32_crv.jsonl",
+        "Clean + isolation + exhaustive 1/2-bit + CRV 3..5-bit (CRC-32C Castagnoli, t=2, d_min>=6)",
+        "generated/cyclic_ecc_w32.v")
+    for w in (64, 128):
+        add(rows, "Cyclic", w, f"core_cc_vectors_cyclic_w{w}_crv.jsonl",
+            "Clean + isolation + 1-bit exhaust + CRV 2..5-bit (CRC-32C Castagnoli, t=2, d_min>=6)",
+            f"generated/cyclic_ecc_w{w}.v")
+
     unique = sum(
         r["vectors"] for r in rows
         if r["vectors"] is not None and r["module"] != "CRC (comb)"

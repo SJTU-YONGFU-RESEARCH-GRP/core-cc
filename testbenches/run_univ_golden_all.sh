@@ -384,6 +384,36 @@ run_fire_code() {
   fi
 }
 
+run_cyclic() {
+  local width=$1
+  local kind=$2
+  local name="cyclic_ecc w${width} ${kind}"
+  local dataset="$ROOT/dataset/core_cc_vectors_cyclic_w${width}_${kind}.jsonl"
+  local rtl="$ROOT/verilogs/repaired_golden/generated/cyclic_ecc_w${width}.v"
+  local obj="obj_dir_golden_cyclic_w${width}"
+  local exe="golden_cyclic_w${width}"
+  local log="$LOG_DIR/cyclic_w${width}_${kind}.log"
+
+  [[ -f "$rtl" ]] || { record "SKIP" "$name" "missing RTL"; return 0; }
+  [[ -f "$dataset" ]] || { record "SKIP" "$name" "missing dataset"; return 0; }
+
+  verilator --cc --exe --build -j 0 \
+    --top-module "cyclic_ecc_w${width}" \
+    "$rtl" "$TB/universal_driver.cpp" \
+    -CFLAGS "-I${TB} -DTEST_CYCLIC -DDATA_WIDTH=${width}" \
+    -Mdir "${TB}/${obj}" -o "$exe" >/dev/null 2>&1 || {
+    record "FAIL" "$name" "verilator build"
+    return 0
+  }
+
+  CORE_CC_DATASET="$dataset" "${TB}/${obj}/${exe}" >"$log" 2>&1 || true
+  if grep -q "RESULT: PASS" "$log"; then
+    record "PASS" "$name" "$(parse_results_from_log "$log")"
+  else
+    record "FAIL" "$name" "$(grep -E 'RESULT:|FAIL' "$log" | tail -2 | tr '\n' ' ')"
+  fi
+}
+
 echo "CORE-CC repaired_golden — universal driver full matrix"
 echo "Smoke dataset: $DATASET_SMOKE"
 echo "Logs: $LOG_DIR"
@@ -470,6 +500,14 @@ for w in 4 8; do
 done
 for w in 16 32 64 128; do
   run_fire_code "$w" crv
+done
+
+# --- Cyclic golden (per width) ---
+for w in 4 8; do
+  run_cyclic "$w" exhaust
+done
+for w in 16 32 64 128; do
+  run_cyclic "$w" crv
 done
 
 # --- BCH (per width / variant) ---

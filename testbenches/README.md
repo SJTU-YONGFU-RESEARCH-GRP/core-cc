@@ -9,7 +9,7 @@ bash testbenches/run_univ_golden_all.sh
 /usr/bin/python3 -m pytest -p no:cacheprovider -v scripts/validate_oracles.py
 ```
 
-Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, Turbo, LDPC, RM, Fire Code, and BCH signoff (**92** Verilator suites; `325,674` total vector executions). Logs under `testbenches/.golden_all_logs/`.
+Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, Turbo, LDPC, RM, Fire Code, Cyclic, and BCH signoff (**98** Verilator suites; `343,494` total vector executions). Logs under `testbenches/.golden_all_logs/`.
 
 ### Classic ECC signoff (parity / Hamming SEC / SECDED)
 
@@ -211,6 +211,21 @@ bash testbenches/run_univ_rm_all.sh
 /usr/bin/python3 src/generate_fire_code_repaired_verilog.py   # fire_code_ecc.v + w4..w128
 /usr/bin/python3 dataset/gen_fire_code_all_vectors.py
 bash testbenches/run_univ_fire_code_all.sh
+```
+
+## Shortened Cyclic Code golden (w4–w128, Meggitt error-trapping FSM)
+
+| Width | Code (`g(x)`, `t`, `d_min`, `N`) | Dataset | Vectors |
+|-------|----------------------------------|---------|---------|
+| w4 | `0x13 (x^4+x+1), t=1, d_min=3, N=8` | `core_cc_vectors_cyclic_w4_exhaust.jsonl` | 488 |
+| w8 | `0x107 (CRC-8-CCITT), t=1, d_min=4, N=16` | `core_cc_vectors_cyclic_w8_exhaust.jsonl` | 2,348 |
+| w16 | `0x18bb7 (CRC-16-T10-DIF), t=2, d_min=6, N=32` | `core_cc_vectors_cyclic_w16_crv.jsonl` | 2,940 |
+| w32, w64, w128 | `0x11edc6f41 (CRC-32C Castagnoli), t=2, d_min>=6, N=64/96/160` | `core_cc_vectors_cyclic_w{32,64,128}_crv.jsonl` | 4,202 / 3,532 / 4,310 |
+
+```bash
+/usr/bin/python3 src/generate_cyclic_repaired_verilog.py      # cyclic_ecc.v + w4..w128
+/usr/bin/python3 dataset/gen_cyclic_all_vectors.py
+bash testbenches/run_univ_cyclic_all.sh
 ```
 
 ## Other ECC modules

@@ -1609,6 +1609,29 @@ class ECCDatasetGenerator:
     )
     return total
 
+  def generate_cyclic_vectors(self, width: int) -> int:
+    """Generate exhaustive (w4/w8) or CRV (w16..w128) shortened cyclic ECC vectors."""
+    from cyclic_codec import CyclicCodec  # noqa: E402
+
+    cfg_map = {
+        4: (None, 8, [(1, 16), (2, 8), (3, 2)], {}),
+        8: (None, 16, [(1, 16), (2, 8), (3, 1)], {4: 300}),
+        16: (100, 20, [(1, 4), (2, 2)], {3: 1000, 4: 400, 5: 300}),
+        32: (200, 30, [(1, 4), (2, 1)], {3: 1000, 4: 400, 5: 300}),
+        64: (300, 40, [(1, 2)], {2: 1500, 3: 800, 4: 400, 5: 300}),
+        128: (400, 50, [(1, 1)], {2: 2000, 3: 1000, 4: 400, 5: 300}),
+    }
+    if width not in cfg_map:
+      raise ValueError(f"Unsupported Cyclic width: {width}")
+
+    codec = CyclicCodec.for_width(width)
+    count = self._emit_codec_corpus("cyclic_ecc", "Cyclic", width, codec, *cfg_map[width])
+    print(
+        f"[Cyclic w{width}] total {count} vectors "
+        f"({codec.label}, g=0x{codec.g_poly:x}, cw={codec.n}b, t={codec.t}, d_min>={codec.d_min})"
+    )
+    return count
+
   def generate_bch_w32_crv(self, num_random_per_tier: int = 1000) -> None:
     """Backward-compatible wrapper."""
     self.generate_bch_large_crv(32, num_random_per_tier=num_random_per_tier)

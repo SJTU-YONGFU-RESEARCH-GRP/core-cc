@@ -89,3 +89,9 @@ Fire,16,2170,"Clean + isolation + 1/2-bit + exhaustive burst 2..4 + CRV 3..5-bit
 Fire,32,2813,"Clean + isolation + 1-bit + exhaustive burst 2..4 + CRV 2..4-bit (b=3, r=10)",generated/fire_code_ecc_w32.v,PASS,core_cc_vectors_fire_code_w32_crv.jsonl
 Fire,64,2689,"Clean + isolation + 1-bit + exhaustive burst 2..4 + CRV 2..4-bit (b=3, r=10)",generated/fire_code_ecc_w64.v,PASS,core_cc_vectors_fire_code_w64_crv.jsonl
 Fire,128,3537,"Clean + isolation + 1-bit + exhaustive burst 2..4 + CRV 2..4-bit (b=3, r=10)",generated/fire_code_ecc_w128.v,PASS,core_cc_vectors_fire_code_w128_crv.jsonl
+Cyclic,4,488,"All clean + isolation + exhaustive 1/2/3-bit (x^4+x+1, t=1, d_min=3)",generated/cyclic_ecc_w4.v,PASS,core_cc_vectors_cyclic_w4_exhaust.jsonl
+Cyclic,8,2348,"All clean + isolation + exhaustive 1/2/3-bit + 4-bit (CRC-8-CCITT, t=1, d_min=4)",generated/cyclic_ecc_w8.v,PASS,core_cc_vectors_cyclic_w8_exhaust.jsonl
+Cyclic,16,2940,"Clean + isolation + exhaustive 1/2-bit + CRV 3..5-bit (CRC-16-T10-DIF, t=2, d_min>=6)",generated/cyclic_ecc_w16.v,PASS,core_cc_vectors_cyclic_w16_crv.jsonl
+Cyclic,32,4202,"Clean + isolation + exhaustive 1/2-bit + CRV 3..5-bit (CRC-32C Castagnoli, t=2, d_min>=6)",generated/cyclic_ecc_w32.v,PASS,core_cc_vectors_cyclic_w32_crv.jsonl
+Cyclic,64,3532,"Clean + isolation + 1-bit exhaust + CRV 2..5-bit (CRC-32C Castagnoli, t=2, d_min>=6)",generated/cyclic_ecc_w64.v,PASS,core_cc_vectors_cyclic_w64_crv.jsonl
+Cyclic,128,4310,"Clean + isolation + 1-bit exhaust + CRV 2..5-bit (CRC-32C Castagnoli, t=2, d_min>=6)",generated/cyclic_ecc_w128.v,PASS,core_cc_vectors_cyclic_w128_crv.jsonl

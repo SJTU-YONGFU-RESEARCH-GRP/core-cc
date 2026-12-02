@@ -38,12 +38,12 @@ print_usage() {
     echo "Usage: ./run_all.sh [options]"
     echo ""
     echo "Verified Golden Modes (recommended; no pandas/yosys required):"
-    echo "  --golden               Run 92-suite repaired_golden Verilator regression,"
-    echo "                         10 oracle checks, signoff CSV export, and build cleanup (default)"
+    echo "  --golden               Run 98-suite repaired_golden Verilator regression,"
+    echo "                         11 oracle checks, signoff CSV export, and build cleanup (default)"
     echo "  --oracles              Run pytest oracle validation + export golden_signoff_matrix.{csv,md}"
     echo "  --triage               Run raw-track autopsy + 19-scheme root triage CSV sync/rerun"
-    echo "  --quick-test           Fast golden RTL inventory + 8-codec smoke checks (<2s)"
-    echo "  --performance-test     Deterministic timing benchmark of the 8 golden Python codecs"
+    echo "  --quick-test           Fast golden RTL inventory + 9-codec smoke checks (<2s)"
+    echo "  --performance-test     Deterministic timing benchmark of the 9 golden Python codecs"
     echo ""
     echo "Legacy Python Pipeline Modes (src/run_analysis.py):"
     echo "  -m, --mode [mode]      Mode: golden, oracles, triage, quick-test, performance-test,"
@@ -64,7 +64,7 @@ print_usage() {
     echo ""
     echo "Examples:"
     echo "  ./run_all.sh                   # Run full verified golden regression + oracle suite"
-    echo "  ./run_all.sh --quick-test      # Fast 13-class inventory + 8-codec smoke check (~1s)"
+    echo "  ./run_all.sh --quick-test      # Fast 14-class inventory + 9-codec smoke check (~1s)"
     echo "  ./run_all.sh --performance-test # Generate golden_codec_performance.{csv,json}"
     echo "  ./run_all.sh -m hardware       # Legacy root verilogs/ Verilator/Yosys audit"
 }
@@ -199,7 +199,7 @@ case $MODE in
         if [[ "$KEEP_BUILDS" == true ]]; then
             PY_CMD+=("--keep-builds")
         fi
-        echo -e "${GREEN}Running verified golden track (92 Verilator suites + oracles)...${NC}"
+        echo -e "${GREEN}Running verified golden track (98 Verilator suites + oracles)...${NC}"
         "${PY_CMD[@]}"
         ;;
     oracles)

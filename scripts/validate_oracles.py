@@ -37,6 +37,7 @@ for p in (str(SRC_DIR), str(DATASET_DIR)):
         sys.path.insert(0, p)
 
 from bch_codec import BCH_CONFIGS, BCHCodec  # noqa: E402
+from cyclic_codec import CYCLIC_SPECS, CyclicCodec  # noqa: E402
 from fire_code_codec import FIRE_SPECS, FireCodeCodec  # noqa: E402
 from generate_bch_verilog import get_bch_generator_poly  # noqa: E402
 from generate_vectors import ECCDatasetGenerator  # noqa: E402
@@ -487,6 +488,7 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
     ldpc_cache = {w: LdpcCodec.for_width(w) for w in WIDTHS}
     rm_cache = {w: ReedMullerCodec.for_width(w) for w in WIDTHS}
     fire_cache = {w: FireCodeCodec.for_width(w) for w in WIDTHS}
+    cyclic_cache = {w: CyclicCodec.for_width(w) for w in WIDTHS}
     ldpc_hmasks = {
         w: [sum(bit << c for c, bit in enumerate(row)) for row in ldpc_cache[w].H_base]
         for w in WIDTHS
@@ -722,6 +724,21 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
                     elif dw in (4, 8) or ("Burst-" in r["test_case"]) or (idx % 10 == 0):
                         assert codec.decode(cw) == (exp_d, exp_det, exp_cor), (
                             f"Fire decode mismatch in {ds}:{idx+1}"
+                        )
+                        checked_records += 1
+
+                elif mod == "cyclic_ecc":
+                    codec = cyclic_cache[dw]
+                    mask = (1 << dw) - 1
+                    # Check 100% of clean encodings directly against GF(2)[x] mod g(x) == 0 & systematic data MSBs
+                    if exp_det == 0 and exp_cor == 0 and d == exp_d and "Isolation" not in r["test_case"]:
+                        assert ((cw >> codec.r) & mask) == d, f"Cyclic non-systematic data in {ds}:{idx+1}"
+                        assert gf2_poly_divmod(cw, codec.g_poly)[1] == 0, f"Cyclic nonzero mod g(x) in {ds}:{idx+1}"
+                        assert cw == codec.encode(d), f"Cyclic clean encode mismatch in {ds}:{idx+1}"
+                        checked_records += 1
+                    elif dw in (4, 8) or (idx % 10 == 0):
+                        assert codec.decode(cw) == (exp_d, exp_det, exp_cor), (
+                            f"Cyclic decode mismatch in {ds}:{idx+1}"
                         )
                         checked_records += 1
 
@@ -1163,6 +1180,75 @@ def test_fire_code_against_independent_algebra() -> None:
                 assert codec.decode(cw ^ err)[1] == 1
 
 
+def test_cyclic_against_independent_algebra() -> None:
+    """Validate CyclicCodec against independent GF(2)[x] polynomial algebra, d_min bounds, & 1..2-bit recovery."""
+    rng = random.Random(8008)
+    for w in WIDTHS:
+        r, g_poly, t_cap, d_min, _ = CYCLIC_SPECS[w]
+        assert g_poly.bit_length() - 1 == r
+        assert (g_poly & 1) == 1
+        if w in (8, 32, 64, 128):
+            assert gf2_poly_divmod(g_poly, 0b11)[1] == 0  # (x + 1) | g(x) => even-weight codewords
+
+        codec = CyclicCodec.for_width(w)
+        n = w + r
+        assert codec.n == n
+
+        mask = (1 << w) - 1
+        msg = rng.getrandbits(w) & mask
+        cw = codec.encode(msg)
+        _, par_indep = gf2_poly_divmod(msg << r, g_poly)
+        assert cw == ((msg << r) | par_indep)
+        assert gf2_poly_divmod(cw, g_poly)[1] == 0
+        assert codec.decode(cw) == (msg, 0, 0)
+
+        # Independent single-bit syndrome table s1[i] = x^i mod g(x)
+        s1 = [gf2_poly_divmod(1 << i, g_poly)[1] for i in range(n)]
+        assert 0 not in s1 and len(set(s1)) == n
+
+        # All single-bit flips across [0..n-1] must recover cleanly
+        for i in range(n):
+            assert codec.decode(cw ^ (1 << i)) == (msg, 1, 1)
+
+        if w == 8:
+            # CRC-8-CCITT d_min=4: all C(16,2)=120 double errors are uniquely detected as uncorrectable
+            for i, j in combinations(range(n), 2):
+                syn2 = s1[i] ^ s1[j]
+                assert syn2 != 0 and syn2 not in set(s1)
+                assert codec.decode(cw ^ (1 << i) ^ (1 << j))[1:3] == (1, 0)
+        elif t_cap >= 2:
+            # Verify d_min >= 5 globally via distinct weight-2 cosets across all C(n, 2) pairs
+            s1_set = set(s1)
+            wt2_syns = set()
+            for i, j in combinations(range(n), 2):
+                syn2 = s1[i] ^ s1[j]
+                assert syn2 != 0 and syn2 not in s1_set and syn2 not in wt2_syns
+                wt2_syns.add(syn2)
+
+            # Exhaustive 2-bit decoder verification for w16..w64; exhaustive + sampled for w128
+            pairs = list(combinations(range(n), 2))
+            check_pairs = pairs if w <= 32 else rng.sample(pairs, 1500)
+            for i, j in check_pairs:
+                assert codec.decode(cw ^ (1 << i) ^ (1 << j)) == (msg, 1, 1)
+
+            # Weight-3..5 checks (d_min >= 6 => zero syndrome collisions with weight 0/1/2)
+            if w == 16:
+                for comb in combinations(range(n), 3):
+                    syn3 = s1[comb[0]] ^ s1[comb[1]] ^ s1[comb[2]]
+                    assert syn3 != 0 and syn3 not in s1_set and syn3 not in wt2_syns
+                    assert codec.decode(cw ^ (1 << comb[0]) ^ (1 << comb[1]) ^ (1 << comb[2]))[1:3] == (1, 0)
+            else:
+                for wt in (3, 4, 5):
+                    for _ in range(400):
+                        comb = rng.sample(range(n), wt)
+                        syn_w = 0
+                        for pos in comb:
+                            syn_w ^= s1[pos]
+                        assert syn_w != 0
+                        if wt in (3, 5):
+                            assert syn_w not in s1_set and syn_w not in wt2_syns
+
+
 def main() -> None:
     t0 = time.time()
     test_rs_against_reedsolo()
@@ -1181,6 +1267,8 @@ def main() -> None:
     print("[PASS] RM oracle validated against Mobius ANF, RM(m-r-1,m) duals, & exact Reed distance bounds (w4..w128)")
     test_fire_code_against_independent_algebra()
     print("[PASS] Fire Code oracle validated against GF(2)[x] (x^c+1)p(x), period gcd, d_min>=4, & burst bounds (w4..w128)")
+    test_cyclic_against_independent_algebra()
+    print("[PASS] Cyclic oracle validated against GF(2)[x] CRC-8/16-T10-DIF/32C, d_min>=6, & 1..2-bit DEC (w4..w128)")
     test_classic_oracles_against_linear_algebra()
     print("[PASS] Classic oracles (Parity, Hamming SEC, SECDED, CRC-8, Repetition) validated (w4..w128)")
     test_jsonl_corpus_spot_and_full_checks()

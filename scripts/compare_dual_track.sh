@@ -115,6 +115,7 @@ for w in "${WIDTHS[@]}"; do
     if [[ "$track" == "repaired_golden" || "$w" -ge 8 ]]; then
       run_gen_family "$track" TEST_FIRE_CODE fire_code_ecc "$w" exhaust fire_code
     fi
+    run_gen_family "$track" TEST_CYCLIC cyclic_ecc "$w" exhaust cyclic
   done
   echo "---"
 done
