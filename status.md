@@ -13,15 +13,15 @@ This document tracks the reconstructed reference RTL track for CORE-CC-Bench: av
 | Functional ECC classes | **16** |
 | RTL implementation groups | **17** (CRC serial and CRC comb are separate groups) |
 | Distinct JSONL vector files | **102** |
-| Exact JSONL records | **349,757** |
+| Exact JSONL records | **350,340** |
 | Documented matrix rows | **108** |
 | Regression invocations in `run_univ_golden_all.sh` | **110** |
-| Vector executions in those 110 invocations | **382,209** |
+| Vector executions in those 110 invocations | **382,838** |
 | Retained regression evidence | **PASS logs (110 suites; re-verified 2026-12-03)** |
 | Driver | `testbenches/universal_driver.cpp` |
 | Full regression | `bash testbenches/run_univ_golden_all.sh` |
 
-> **Counting convention:** The sixteen functional classes are parity, Hamming SEC, SECDED, CRC, repetition, BCH, Reed–Solomon, Golay(23,12), Polar(2W,W), Rate-1/3 Turbo(`1+D+D^2`), Rate-1/2 Structured/QC-LDPC, Systematic Reed–Muller(`RM(r,m)`), Systematic Cyclic Fire Code (`(x^c+1)p(x)`), Shortened Cyclic Code (`cyclic_ecc`), Rate-1/2 `K=3` Convolutional (`convolutional_ecc`), and 2D `SECDED x SECDED` Product Code (`product_code_ecc`). The CSV has 108 documented RTL/configuration rows; its **372,127** row-level vector count includes CRC serial and combinational implementations separately. The full shell regression makes 110 invocations because BCH w16 runs LUT, COMB, and FSM separately; counting both additional w16 runs gives **382,209** vector executions. CRC serial and comb share one JSONL file per width; BCH-w16 variants share the 5,041-line w16 file. “Exact JSONL records” is a canonical record deduplication across the 102 matrix-selected files.
+> **Counting convention:** The sixteen functional classes are parity, Hamming SEC, SECDED, CRC, repetition, BCH, Reed–Solomon, Golay(23,12), Polar(2W,W), Rate-1/3 Turbo(`1+D+D^2`), Rate-1/2 Structured/QC-LDPC, Systematic Reed–Muller(`RM(r,m)`), Systematic Cyclic Fire Code (`(x^c+1)p(x)`), Shortened Cyclic Code (`cyclic_ecc`), Rate-1/2 `K=3` Convolutional (`convolutional_ecc`), and 2D `SECDED x SECDED` Product Code (`product_code_ecc`). The CSV has 108 documented RTL/configuration rows; its **372,720** row-level vector count includes CRC serial and combinational implementations separately. The full shell regression makes 110 invocations because BCH w16 runs LUT, COMB, and FSM separately; counting both additional w16 runs gives **382,838** vector executions. CRC serial and comb share one JSONL file per width; BCH-w16 variants share the 5,059-line w16 file. “Exact JSONL records” is a canonical record deduplication across the 102 matrix-selected files.
 
 Detailed table: [`results/golden_signoff_matrix.csv`](results/golden_signoff_matrix.csv). Regenerate the CSV with `python3 scripts/export_golden_signoff_matrix.py`.
 
@@ -35,7 +35,7 @@ RAW RTL snapshot  →  Software oracle  →  Metaprogram / Hand Repair  →  CRV
 ```
 
 1. **Autopsy** — Preserved raw RTL evaluated through Verilator + JSONL vectors across all 60 raw/d96ee52 rows (`scripts/audit_raw_track.py` → [`results/raw_track_autopsy.csv`](results/raw_track_autopsy.csv)), classifying `MISSING_RTL`, `BUILD_FAIL`, `MISNAMED_SEC_ONLY`, `PLACEHOLDER_DECODER`, and `SEMANTIC_FAIL` outcomes.
-2. **Software oracle** — GF(2^m) algebra, bit-as-byte LFSR/CRC model, classic linear codes, and BCH/RS/Golay/Polar/Turbo/LDPC/RM/Fire/Cyclic/Convolutional/ProductCode codec implementations in `src/` and `dataset/generate_vectors.py`, independently validated by `scripts/validate_oracles.py` (`98,633` JSONL cross-checks across all 102 datasets + `reedsolo`, GF(2)[x], Kronecker $G_N$, `(1+D+D^2)`, GF(2) nullspace/girth, Mobius ANF/$RM(m-r-1,m)$, Fire $(x^c+1)p(x)$, Shortened Cyclic GF(2)[x], Convolutional `(7,5)_8` GF(2)[D] + Viterbi, and 2D SECDED tensor `d_min=16` algebra).
+2. **Software oracle** — GF(2^m) algebra, bit-as-byte LFSR/CRC model, classic linear codes, and BCH/RS/Golay/Polar/Turbo/LDPC/RM/Fire/Cyclic/Convolutional/ProductCode codec implementations in `src/` and `dataset/generate_vectors.py`, independently validated by `scripts/validate_oracles.py` (`99,216` JSONL cross-checks across all 102 datasets + `reedsolo`, GF(2)[x], Kronecker $G_N$, `(1+D+D^2)`, GF(2) nullspace/girth, Mobius ANF/$RM(m-r-1,m)$, Fire $(x^c+1)p(x)$, Shortened Cyclic GF(2)[x], Convolutional `(7,5)_8` GF(2)[D] + Viterbi, and 2D SECDED tensor `d_min=16` algebra).
 3. **RTL repair** — Hand-fix simple parametric modules; meta-generate complex decoders (CRC comb, RS PGZ, BCH LUT/FSM).
 4. **CRV vectors** — Walking-one/zero, exhaustive single-error, multi-error bombing in `dataset/`.
 5. **Regression** — Unified C++ driver across configured widths. Verifies decode outputs/flags against JSONL expectations (including `error_corrected` on CRC), checks RTL `encode_en` `codeword_out` against clean-vector oracle codewords (with `codeword_in = 0` isolation), and runs unique-payload `encode → decode` round-trips.
@@ -172,7 +172,7 @@ RAW RTL snapshot  →  Software oracle  →  Metaprogram / Hand Repair  →  CRV
 |-------|------------|-------------------------|-----------|---------|
 | w4 | t=1 | Syndrome → LUT | `src/generate_bch_repaired_verilog.py` | `core_cc_vectors_w4_exhaust.jsonl` |
 | w8 | t=1 | Syndrome → LUT | same | `core_cc_vectors_w8_exhaust.jsonl` |
-| w16 | t=3 | LUT / COMB / FSM (3 variants) | `generate_bch_repaired_verilog.py`, `generate_bch_w16_pgz.py`, `generate_bch_w16_pgz_comb.py` | `core_cc_vectors_w16_exhaust.jsonl` (5,041) |
+| w16 | t=3 | LUT / COMB / FSM (3 variants) | `generate_bch_repaired_verilog.py`, `generate_bch_w16_pgz.py`, `generate_bch_w16_pgz_comb.py` | `core_cc_vectors_w16_exhaust.jsonl` (5,059) |
 | w32 | (63,32,t=5) | BM + Chien FSM | `src/generate_bch_decoder_fsm.py` | `core_cc_vectors_w32_crv.jsonl` |
 | w64 | (127,64,t=9) | BM + Chien FSM | same | `core_cc_vectors_w64_crv.jsonl` |
 | w128 | (255,128,t=15) | BM + Chien FSM | same | `core_cc_vectors_w128_crv.jsonl` |
@@ -284,15 +284,15 @@ python3 scripts/export_golden_signoff_matrix.py
 
 | Module | Widths | Vectors (unique) | Coverage |
 |--------|--------|------------------:|----------|
-| Parity | 4,8,16,32,64,128 | 9,354 | Walking-one/zero + random |
-| Hamming SEC | 4–128 | 23,880 | Walk-one + 1-err exhaustive |
-| SECDED | 4–128 | 33,469 | Walk-one + 1-err + 2-err CRV |
-| CRC (serial) | 4–128 | 22,370 | Walking-one/zero + random err tiers |
+| Parity | 4,8,16,32,64,128 | 9,363 | Walking-one/zero + random |
+| Hamming SEC | 4–128 | 23,892 | Walk-one + 1-err exhaustive |
+| SECDED | 4–128 | 33,481 | Walk-one + 1-err + 2-err CRV |
+| CRC (serial) | 4–128 | 22,380 | Walking-one/zero + random err tiers |
 | CRC (comb) | 4–128 | *(shared with serial)* | Same JSONL, parallel XOR tree |
-| Repetition rf=3 | 4–128 | 9,392 | Walk-one/zero + 1-err + 2-err/channel |
-| Repetition rf=4 | 4–128 | 11,892 | Walk-one/zero + 1-err + 2-err/channel |
-| BCH | 4,8,16,32,64,128 | 58,437 | Exhaustive / CRV by width |
-| RS | 4–128 | 5,555 | Position-exhaustive 1/2-symbol masks + CRV |
+| Repetition rf=3 | 4–128 | 9,404 | Walk-one/zero + 1-err + 2-err/channel |
+| Repetition rf=4 | 4–128 | 11,904 | Walk-one/zero + 1-err + 2-err/channel |
+| BCH | 4,8,16,32,64,128 | 58,695 | Exhaustive / CRV by width |
+| RS | 4–128 | 5,813 | Position-exhaustive 1/2-symbol masks + CRV |
 | Golay | 4–128 | 25,936 | Clean + isolation + exhaustive 1/2/3-bit (w4/w8) + CRV multi-block |
 | Polar | 4–128 | 19,804 | Clean + isolation + exhaustive 1/2/3-bit + bounded `t+1` checks |
 | Turbo | 4–128 | 20,384 | Clean + isolation + exhaustive 1/2-bit (w4..w32) + CRV multi-bit checks |
@@ -364,7 +364,7 @@ Suite: `pytest -p no:cacheprovider -v scripts/validate_oracles.py` (`13 passed`)
 | **Fire Code (`(x^c+1)p(x)`)** (`src/fire_code_codec.py`) | Independent GF(2)[x] irreducibility of $p(x)$, order $e$ & $\gcd(c,e)=1$, `n <= c*e`, $(x+1) \mid g(x)$ ($d_{\min} \ge 4$), exhaustive span `1..b` burst recovery & `b+1` non-zero syndrome checks | Exact encode/decode and JSONL agreement across `w4`–`w128` |
 | **Shortened Cyclic (`cyclic_ecc`)** (`src/cyclic_codec.py`) | Independent GF(2)[x] division, $(x+1) \mid g(x)$ parity (`w8`, `w32..w128`), exhaustive distinct single/double syndrome cosets ($d_{\min}=3,4,6$ on `w4,w8,w16`; $\ge 6$ on `w32..w128`), `1..2`-bit recovery & `t+1` detection checks | Exact encode/decode and JSONL agreement across `w4`–`w128` |
 | **Convolutional (`convolutional_ecc`)** (`src/convolutional_codec.py`) | Independent GF(2)[D] polynomial convolution `(7,5)_8` ($\gcd=1$), global exact $d_{\min}=5$ (`w4,w8`) + impulse checks, & independent backward-traceback Viterbi oracle | Exact encode/decode, ML tie-breaking, and JSONL agreement across `w4`–`w128` |
-| **Product Code (`product_code_ecc`)** (`src/product_code_codec.py`) | Independent 2D GF(2) SECDED $H$ tensor nullspace checks, global $d_{\min}=16$ (`w4,w8`) + basis checks, `1..3`-bit recovery & `2x2` rectangle erasure checks | Exact encode/decode and JSONL agreement across `w4`–`w128` (`98,633` total corpus cross-checks across all `102` datasets) |
+| **Product Code (`product_code_ecc`)** (`src/product_code_codec.py`) | Independent 2D GF(2) SECDED $H$ tensor nullspace checks, global $d_{\min}=16$ (`w4,w8`) + basis checks, `1..3`-bit recovery & `2x2` rectangle erasure checks | Exact encode/decode and JSONL agreement across `w4`–`w128` (`99,216` total corpus cross-checks across all `102` datasets) |
 | **Parity, Hamming SEC, SECDED, Repetition** (`dataset/generate_vectors.py`) | Independent matrix $H \cdot c^T = 0 \pmod 2$, `d_min` (`w4`: SEC `3`, SECDED `4`), replica majority + tie check | `SECDED` leaves overall-parity-only flips (`pos == sec_width`) as `(det=0, cor=0)` in both Python and RTL |
 | **CRC-8** (`dataset/generate_vectors.py`, `src/crc_ecc.py`) | Pure $\mathbb{F}_2[x]$ residue $\sum d_i x^{7+8(w-i)} \bmod (x^8+x^2+x+1)$ + 100% of CRC JSONL records | Models an 8-shift-per-bit ("bit-as-byte") LFSR rather than 1-shift-per-bit CRC; period `127` of `0x107` causes a 2-bit collision `(bit 0, bit 127)` at `w=128` (`0x89`) |
 

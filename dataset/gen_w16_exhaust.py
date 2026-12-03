@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate core_cc_vectors_w16_exhaust.jsonl only (50 clean + 1..3 errors)."""
+"""Generate core_cc_vectors_w16_exhaust.jsonl only (68 clean + 1..3 errors)."""
 from generate_vectors import ECCDatasetGenerator
 
 if __name__ == "__main__":

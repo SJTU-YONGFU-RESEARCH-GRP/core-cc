@@ -3,7 +3,7 @@
 A comprehensive framework for benchmarking, analyzing, and comparing different Error Correction Code (ECC) implementations with support for hardware verification, detailed performance analysis, and parallel processing capabilities.
 
 > **Current Verification Status (Reconciled 2026-12-03):**
-> - **Verified Golden RTL (`verilogs/repaired_golden/`):** **16 ECC classes** (**17** RTL implementation groups across widths `4`–`128`: Parity, Hamming SEC, Extended Hamming SECDED, CRC-8 serial & combinational, Repetition `rf=3,4`, BCH, Reed–Solomon, Golay(23,12), Polar(2W,W), Rate-1/3 Turbo(`1+D+D^2`), Rate-1/2 Structured/QC-LDPC, Systematic Reed–Muller `RM(r,m)`, Systematic Cyclic Fire Code `(x^c+1)p(x)`, Shortened Cyclic Code, Rate-1/2 `K=3` `(7,5)_8` Convolutional Viterbi, and 2D `SECDED x SECDED` Product Code) pass all **110** Verilator suites (`bash testbenches/run_univ_golden_all.sh`, `382,209` vector executions across `349,757` unique JSONL records) and **13** independent oracle checks (`pytest scripts/validate_oracles.py`, `98,633` JSONL cross-checks across all `102` datasets). See [`status.md`](status.md) and [`verilogs/repaired_golden/README.md`](verilogs/repaired_golden/README.md).
+> - **Verified Golden RTL (`verilogs/repaired_golden/`):** **16 ECC classes** (**17** RTL implementation groups across widths `4`–`128`: Parity, Hamming SEC, Extended Hamming SECDED, CRC-8 serial & combinational, Repetition `rf=3,4`, BCH, Reed–Solomon, Golay(23,12), Polar(2W,W), Rate-1/3 Turbo(`1+D+D^2`), Rate-1/2 Structured/QC-LDPC, Systematic Reed–Muller `RM(r,m)`, Systematic Cyclic Fire Code `(x^c+1)p(x)`, Shortened Cyclic Code, Rate-1/2 `K=3` `(7,5)_8` Convolutional Viterbi, and 2D `SECDED x SECDED` Product Code) pass all **110** Verilator suites (`bash testbenches/run_univ_golden_all.sh`, `382,838` vector executions across `350,340` unique JSONL records) and **13** independent oracle checks (`pytest scripts/validate_oracles.py`, `99,216` JSONL cross-checks across all `102` datasets). See [`status.md`](status.md) and [`verilogs/repaired_golden/README.md`](verilogs/repaired_golden/README.md).
 > - **Unverified / Root `verilogs/` Caution:** The legacy "25+ ECC schemes" tables below reflect the original project inventory before hardware verification. Independent Verilator autopsies ([`results/raw_track_autopsy.csv`](results/raw_track_autopsy.csv) and [`results/remaining_ecc_triage.csv`](results/remaining_ecc_triage.csv)) show `0/60` clean passes in the raw `d96ee52` baseline and mock/loopback/broken implementations across the remaining `10` unpromoted schemes in root `verilogs/`.
 
 ## Table of Contents
@@ -77,7 +77,7 @@ A comprehensive framework for benchmarking, analyzing, and comparing different E
 ### 🚀 **Comprehensive Benchmarking & Dual-Track Verification**
 - **16 Verified Golden ECC Classes (`verilogs/repaired_golden/`, 17 RTL groups across widths `4`–`128`)**: Parity, Hamming SEC, Extended Hamming SECDED, CRC-8 (serial & parallel comb), Repetition (`rf=3,4`), BCH, Reed-Solomon, Golay(23,12), Polar(2W,W), Rate-1/3 Turbo(`1+D+D^2`), Rate-1/2 Structured/QC-LDPC, Systematic Reed-Muller `RM(r,m)`, Systematic Cyclic Fire Code `(x^c+1)p(x)`, Shortened Cyclic Code, Rate-1/2 `K=3` `(7,5)_8` Convolutional Viterbi, and 2D `SECDED x SECDED` Product Code
 - **10 Unpromoted Legacy Schemes (Root `verilogs/`)**: Audited via Verilator in [`results/remaining_ecc_triage.csv`](results/remaining_ecc_triage.csv) alongside the 9 promoted families
-- **Flexible Verification & Benchmarking**: Deterministic C++ `universal_driver.cpp` across 110 Verilator suites (`382,209` executions / `349,757` unique JSONL records), independent Python/mathematical oracle cross-checks (`scripts/validate_oracles.py`), and legacy Python multi-pattern sweeps (`4`–`128` bits)
+- **Flexible Verification & Benchmarking**: Deterministic C++ `universal_driver.cpp` across 110 Verilator suites (`382,838` executions / `350,340` unique JSONL records), independent Python/mathematical oracle cross-checks (`scripts/validate_oracles.py`), and legacy Python multi-pattern sweeps (`4`–`128` bits)
 - **Performance Metrics**: Golden codec encode/decode latency & code rates plus legacy success/correction/detection metrics
 
 ### 📋 **Supported ECC Types**
@@ -345,7 +345,7 @@ You can invoke the golden verification tools or legacy orchestrator directly wit
 # Run all 110 golden RTL simulations directly
 bash testbenches/run_univ_golden_all.sh
 
-# Run independent mathematical oracle cross-checks (13 pytest tests, 98,633 JSONL checks)
+# Run independent mathematical oracle cross-checks (13 pytest tests, 99,216 JSONL checks)
 /usr/bin/python3 -m pytest -q scripts/validate_oracles.py
 
 # Regenerate signoff matrix and root-track triage cross-reference CSVs
@@ -1337,7 +1337,7 @@ done
 ## Performance Considerations
 
 - **Quick-Test Mode (`--quick-test`)**: Runs in ~1–2 seconds for rapid iteration (`--with-oracles` adds ~3 min full corpus verification)
-- **Oracles Mode (`--oracles`)**: Runs all 13 pytest checks (`98,633` JSONL cross-checks; ~4 min) + signoff export
+- **Oracles Mode (`--oracles`)**: Runs all 13 pytest checks (`99,216` JSONL cross-checks; ~4 min) + signoff export
 - **Golden Mode (`--golden`)**: Compiles and runs all 110 Verilator suites + oracles + build cleanup
 - **Performance-Test Mode (`--performance-test`)**: Benchmarks the 11 golden Python codecs in seconds without pandas
 - **Triage Mode (`--triage`)**: Rebuilds and probes raw + root schemes across `w4`–`w128` (several minutes)

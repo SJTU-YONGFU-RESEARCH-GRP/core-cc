@@ -25,3 +25,4 @@
 {"module": "bch_ecc", "data_width": 4, "codeword_width": 7, "data_in": "0xa", "codeword_in": "0x43", "exp_data_out": "0xa", "exp_error_detected": 1, "exp_error_corrected": 1, "test_case": "w4 [Exhaustive 1-Error] bit 4", "op": "decode"}
 {"module": "bch_ecc", "data_width": 4, "codeword_width": 7, "data_in": "0xa", "codeword_in": "0x73", "exp_data_out": "0xa", "exp_error_detected": 1, "exp_error_corrected": 1, "test_case": "w4 [Exhaustive 1-Error] bit 5", "op": "decode"}
 {"module": "bch_ecc", "data_width": 4, "codeword_width": 7, "data_in": "0xa", "codeword_in": "0x13", "exp_data_out": "0xa", "exp_error_detected": 1, "exp_error_corrected": 1, "test_case": "w4 [Exhaustive 1-Error] bit 6", "op": "decode"}
+{"module": "bch_ecc", "data_width": 4, "codeword_width": 7, "data_in": "0xf", "codeword_in": "0x7f", "exp_data_out": "0xf", "exp_error_detected": 0, "exp_error_corrected": 0, "test_case": "w4 [Clean All-Ones]", "op": "decode"}

@@ -79,14 +79,14 @@ bash testbenches/run_univ_fire_code_all.sh       # Fire Code w4/w8 exhaust, w16.
 bash testbenches/run_univ_cyclic_all.sh          # Cyclic w4/w8 exhaust, w16..w128 CRV + wrapper w8/w128
 bash testbenches/run_univ_convolutional_all.sh   # Convolutional w4/w8 exhaust, w16..w128 CRV + wrapper w8/w128
 bash testbenches/run_univ_product_code_all.sh    # ProductCode w4/w8 exhaust, w16..w128 CRV + wrapper w8/w128
-bash testbenches/run_univ_bch_w4.sh              # BCH w4 exhaust (27)
-bash testbenches/run_univ_bch_w8.sh              # BCH w8 exhaust (35)
-bash testbenches/run_univ_bch_w16_lut.sh         # BCH w16 LUT exhaust (5041)
+bash testbenches/run_univ_bch_w4.sh              # BCH w4 exhaust (28)
+bash testbenches/run_univ_bch_w8.sh              # BCH w8 exhaust (44)
+bash testbenches/run_univ_bch_w16_lut.sh         # BCH w16 LUT exhaust (5059)
 bash testbenches/run_univ_bch_w16_pgz.sh         # BCH w16 FSM (+define+USE_PGZ_FSM)
 bash testbenches/run_univ_bch_w16_comb.sh        # BCH w16 COMB (+define+USE_PGZ_COMB)
-bash testbenches/run_univ_bch_w32.sh             # BCH w32 CRV (5066)
-bash testbenches/run_univ_bch_w64.sh             # BCH w64 CRV (11678)
-bash testbenches/run_univ_bch_w128.sh            # BCH w128 CRV (36590)
+bash testbenches/run_univ_bch_w32.sh             # BCH w32 CRV (5100)
+bash testbenches/run_univ_bch_w64.sh             # BCH w64 CRV (11744)
+bash testbenches/run_univ_bch_w128.sh            # BCH w128 CRV (36720)
 ```
 
 Python oracles live in `src/bch_codec.py`, `src/rs_codec.py`, `src/golay_codec.py`, `src/polar_codec.py`, `src/turbo_codec.py`, `src/ldpc_codec.py`, `src/reed_muller_codec.py`, `src/fire_code_codec.py`, `src/cyclic_codec.py`, `src/convolutional_codec.py`, `src/product_code_codec.py`, and `dataset/generate_vectors.py`.

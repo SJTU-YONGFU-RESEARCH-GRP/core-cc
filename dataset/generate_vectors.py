@@ -63,6 +63,40 @@ class ECCDatasetGenerator:
         f.write(json.dumps(v) + "\n")
     print(f"Wrote {len(self.vectors)} vectors to {self.filename}")
 
+  def _append_missing_clean_corners(
+      self,
+      module: str,
+      width: int,
+      emit_clean_fn,
+      repetition_factor: Optional[int] = None,
+  ) -> int:
+    """Append missing clean [0, mask, *(1 << b)] corner vectors without consuming RNG."""
+    mask = (1 << width) - 1
+    seen = {
+        int(v["data_in"], 16)
+        for v in self.vectors
+        if v["module"] == module
+        and v["data_width"] == width
+        and v.get("repetition_factor") == repetition_factor
+        and v["exp_error_detected"] == 0
+        and v["exp_error_corrected"] == 0
+    }
+    corners = [0, mask, *(1 << bit for bit in range(width))]
+    added = 0
+    for data in corners:
+      if data in seen:
+        continue
+      seen.add(data)
+      if data == 0:
+        label = "Clean Zero"
+      elif data == mask:
+        label = "Clean All-Ones"
+      else:
+        label = f"Clean Walk-One {data.bit_length() - 1}"
+      emit_clean_fn(data, f"w{width} [{label}]")
+      added += 1
+    return added
+
   # ------------------------------------------------------------------
   # Golden models (combinational, match Verilog semantics)
   # ------------------------------------------------------------------
@@ -309,6 +343,12 @@ class ECCDatasetGenerator:
       pos = random.randint(0, cw_width - 1)
       add(data, perfect ^ (1 << pos), f"w{width} rf{rep_factor} [Rep Random 1-Err] {i}")
 
+    self._append_missing_clean_corners(
+        "repetition_ecc",
+        width,
+        lambda d, desc: add(d, self.repetition_encode(d, data_width, rep_factor), desc),
+        repetition_factor=rep_factor,
+    )
     print(f"[Repetition CRV w{width} rf={rep_factor}] total {count} vectors")
     return count
 
@@ -742,6 +782,11 @@ class ECCDatasetGenerator:
           f"w{width} [CRV Burst] {i}",
       )
 
+    self._append_missing_clean_corners(
+        "crc_ecc",
+        width,
+        lambda d, desc: add(d, self.encode_crc(d, data_width, crc_width), desc),
+    )
     print(f"[CRC CRV w{width}] total {count} vectors")
     return count
 
@@ -781,6 +826,11 @@ class ECCDatasetGenerator:
       data = random.getrandbits(data_width) & mask
       perfect = self.parity_encode(data, data_width)
       add(data, perfect ^ (1 << random.randint(0, data_width)), f"w{width} [Parity CRV Err] {i}")
+    self._append_missing_clean_corners(
+        "parity_ecc",
+        width,
+        lambda d, desc: add(d, self.parity_encode(d, data_width), desc),
+    )
     print(f"[Parity CRV w{width}] total {count} vectors")
     return count
 
@@ -814,6 +864,11 @@ class ECCDatasetGenerator:
               f"det={det} cor={cor} data=0x{d:x} exp=0x{data:x}"
           )
         add(data, cw_err, f"w{width} [Hamming 1-Err Exhaustive] base={bit} pos={pos}")
+    self._append_missing_clean_corners(
+        "hamming_sec_ecc",
+        width,
+        lambda d, desc: add(d, self.encode_hamming_sec(d, data_width, sec_width), desc),
+    )
     print(f"[Hamming SEC CRV w{width}] total {count} vectors")
     return count
 
@@ -898,6 +953,11 @@ class ECCDatasetGenerator:
             add(data, cw_err, f"w{width} [SECDED 2-Err CRV fallback] {i}")
             double_added += 1
 
+    self._append_missing_clean_corners(
+        "extended_hamming_secded_ecc",
+        width,
+        lambda d, desc: add(d, self.encode_secded(d, data_width, sec_width), desc),
+    )
     print(f"[SECDED CRV w{width}] total {count} vectors ({double_added} double-err)")
     return count
 
@@ -1025,6 +1085,15 @@ class ECCDatasetGenerator:
         )
         err_vectors += 1
 
+    def emit_clean(d: int, desc: str) -> None:
+      perfect_cw = codec.encode(d)
+      d_out, det, cor = codec.decode(perfect_cw)
+      self.add_vector(
+          module_name, data_width, cw_width, d, perfect_cw,
+          d_out, det, cor, desc,
+      )
+
+    clean_count += self._append_missing_clean_corners(module_name, width, emit_clean)
     expected_err = sum(comb(n, k) for k in range(1, t + 1))
     total = clean_count + err_vectors
     print(
@@ -1091,6 +1160,11 @@ class ECCDatasetGenerator:
             f"w{width} [Random {err_count}-Error] test {i}",
         )
 
+    self._append_missing_clean_corners(
+        module_name,
+        width,
+        lambda d, desc: add_test(d, codec.encode(d), desc),
+    )
     print(f"[CRV] Total w{width} CRV vectors: {vector_count}")
 
   def generate_rs_exhaustive(self, width: int, num_clean: int = 20) -> int:
@@ -1128,7 +1202,15 @@ class ECCDatasetGenerator:
             module_name, data_width, cw_width, base_data, err_cw, d, det, cor, desc,
         )
 
-    total = num_clean + n + comb(n, 2)
+    def emit_clean(d: int, desc: str) -> None:
+      cw = codec.encode(d)
+      det_d, det, cor = codec.decode(cw)
+      self.add_vector(
+          module_name, data_width, cw_width, d, cw, det_d, det, cor, desc,
+      )
+
+    extra_clean = self._append_missing_clean_corners(module_name, width, emit_clean)
+    total = num_clean + extra_clean + n + comb(n, 2)
     print(f"[RS w{width}] exhaustive: {total} vectors")
     return total
 
@@ -1180,6 +1262,11 @@ class ECCDatasetGenerator:
       mask3 = sum(0xFF << (8 * p) for p in pos3)
       add(data, perfect ^ mask3, f"w{width} [RS Random 3-Byte] test {i}")
 
+    self._append_missing_clean_corners(
+        "reed_solomon_ecc",
+        width,
+        lambda d, desc: add(d, codec.encode(d), desc),
+    )
     print(f"[RS CRV w{width}] total {count} vectors")
 
   def _add_golay_batch(

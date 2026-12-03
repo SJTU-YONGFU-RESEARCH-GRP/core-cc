@@ -185,6 +185,10 @@ def main() -> None:
         r["vectors"] for r in rows
         if r["vectors"] is not None and r["module"] != "CRC (comb)"
     )
+    bch_w16_n = next(
+        (r["vectors"] for r in rows if r["module"] == "BCH" and r["width"] == 16),
+        0,
+    )
 
     OUT_MD.parent.mkdir(parents=True, exist_ok=True)
     lines = [
@@ -199,7 +203,7 @@ def main() -> None:
         f"| Table rows | {len(rows)} |",
         "",
         "CRC serial and comb share one JSONL per width (counted once in **Unique**). "
-        "BCH w16: LUT, COMB, and FSM each consume the same 5,041-line file.",
+        f"BCH w16: LUT, COMB, and FSM each consume the same {bch_w16_n:,}-line file.",
         "",
         "| Module | Width | Vectors | Coverage type | Golden RTL | Pass |",
         "|--------|------:|--------:|---------------|------------|------|",

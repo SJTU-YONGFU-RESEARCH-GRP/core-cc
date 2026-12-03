@@ -414,3 +414,4 @@
 {"module": "parity_ecc", "data_width": 8, "codeword_width": 9, "data_in": "0x40", "codeword_in": "0xa1", "exp_data_out": "0x50", "exp_error_detected": 1, "exp_error_corrected": 0, "test_case": "w8 [Parity CRV Err] 297", "op": "decode"}
 {"module": "parity_ecc", "data_width": 8, "codeword_width": 9, "data_in": "0x1d", "codeword_in": "0x7a", "exp_data_out": "0x3d", "exp_error_detected": 1, "exp_error_corrected": 0, "test_case": "w8 [Parity CRV Err] 298", "op": "decode"}
 {"module": "parity_ecc", "data_width": 8, "codeword_width": 9, "data_in": "0xdd", "codeword_in": "0xba", "exp_data_out": "0x5d", "exp_error_detected": 1, "exp_error_corrected": 0, "test_case": "w8 [Parity CRV Err] 299", "op": "decode"}
+{"module": "parity_ecc", "data_width": 8, "codeword_width": 9, "data_in": "0xff", "codeword_in": "0x1fe", "exp_data_out": "0xff", "exp_error_detected": 0, "exp_error_corrected": 0, "test_case": "w8 [Clean All-Ones]", "op": "decode"}

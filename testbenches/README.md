@@ -9,7 +9,7 @@ bash testbenches/run_univ_golden_all.sh
 /usr/bin/python3 -m pytest -p no:cacheprovider -v scripts/validate_oracles.py
 ```
 
-Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, Turbo, LDPC, RM, Fire Code, Cyclic, Convolutional, Product Code, and BCH signoff (**110** Verilator suites; `382,209` total vector executions). Logs under `testbenches/.golden_all_logs/`.
+Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, Turbo, LDPC, RM, Fire Code, Cyclic, Convolutional, Product Code, and BCH signoff (**110** Verilator suites; `382,838` total vector executions). Logs under `testbenches/.golden_all_logs/`.
 
 ### Classic ECC signoff (parity / Hamming SEC / SECDED)
 
@@ -57,8 +57,8 @@ Clean all Verilator build dirs:
 
 | Width | Script | Dataset | Vectors |
 |-------|--------|---------|---------|
-| w4–w32 | `run_univ_rs_all.sh` (exhaust) | `core_cc_vectors_rs_w{N}_exhaust.jsonl` | 35/35/41/56 |
-| w64, w128 | same (crv) | `core_cc_vectors_rs_w{N}_crv.jsonl` | ~2,378 / ~3,010 |
+| w4–w32 | `run_univ_rs_all.sh` (exhaust) | `core_cc_vectors_rs_w{N}_exhaust.jsonl` | 36/44/59/90 |
+| w64, w128 | same (crv) | `core_cc_vectors_rs_w{N}_crv.jsonl` | 2,444 / 3,140 |
 
 ```bash
 python3 src/generate_rs_repaired_verilog.py   # all widths
@@ -70,10 +70,10 @@ bash testbenches/run_univ_rs_all.sh
 
 | Script | Top | Dataset |
 |--------|-----|---------|
-| `run_univ_bch_w4.sh` | `bch_ecc_w4` | `core_cc_vectors_w4_exhaust.jsonl` (27) |
-| `run_univ_bch_w8.sh` | `bch_ecc_w8` | `core_cc_vectors_w8_exhaust.jsonl` (35) |
+| `run_univ_bch_w4.sh` | `bch_ecc_w4` | `core_cc_vectors_w4_exhaust.jsonl` (28) |
+| `run_univ_bch_w8.sh` | `bch_ecc_w8` | `core_cc_vectors_w8_exhaust.jsonl` (44) |
 
-Vectors: 20 clean + C(n,1) only (t=1; 100% correctable ball).
+Vectors: 21/29 clean (including 0, all-1s, walking-ones) + C(n,1) only (t=1; 100% correctable ball).
 
 ```bash
 python3 dataset/gen_w4_exhaust.py
@@ -86,7 +86,7 @@ bash run_univ_bch_w8.sh
 
 | Script | Top module | RTL | Dataset (default) |
 |--------|------------|-----|-------------------|
-| `run_univ_bch_w16_lut.sh` | `bch_ecc_w16` | wrapper + `bch_ecc_w16_lut.v` | `core_cc_vectors_w16_exhaust.jsonl` (5041) |
+| `run_univ_bch_w16_lut.sh` | `bch_ecc_w16` | wrapper + `bch_ecc_w16_lut.v` | `core_cc_vectors_w16_exhaust.jsonl` (5059) |
 | `run_univ_bch_w16_pgz.sh` | `bch_ecc_w16` | wrapper + `bch_ecc_w16_fsm.v` | same |
 | `run_univ_bch_w16_comb.sh` | `bch_ecc_w16` | wrapper + `bch_ecc_w16_pgz_comb.v` | same |
 | `run_univ_bch_wrapper_w16.sh` | `bch_ecc` | `bch_ecc.v` + w16 child | same; `TRACK=repaired_golden` or `raw_llm_generated` |
