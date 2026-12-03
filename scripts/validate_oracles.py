@@ -45,6 +45,7 @@ from generate_vectors import ECCDatasetGenerator  # noqa: E402
 from golay_codec import GOLAY_POLY, GolayCodec  # noqa: E402
 from ldpc_codec import LdpcCodec  # noqa: E402
 from polar_codec import PolarCodec  # noqa: E402
+from product_code_codec import PRODUCT_DIMS, ProductCodeCodec  # noqa: E402
 from reed_muller_codec import RM_PARAMS, ReedMullerCodec  # noqa: E402
 from rs_codec import RSCodec  # noqa: E402
 from turbo_codec import TurboCodec  # noqa: E402
@@ -491,6 +492,7 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
     fire_cache = {w: FireCodeCodec.for_width(w) for w in WIDTHS}
     cyclic_cache = {w: CyclicCodec.for_width(w) for w in WIDTHS}
     conv_cache = {w: ConvolutionalCodec.for_width(w) for w in WIDTHS}
+    prod_cache = {w: ProductCodeCodec.for_width(w) for w in WIDTHS}
     ldpc_hmasks = {
         w: [sum(bit << c for c, bit in enumerate(row)) for row in ldpc_cache[w].H_base]
         for w in WIDTHS
@@ -759,6 +761,24 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
                     elif dw in (4, 8) or (idx % 10 == 0):
                         assert codec.decode(cw) == (exp_d, exp_det, exp_cor), (
                             f"Conv decode mismatch in {ds}:{idx+1}"
+                        )
+                        checked_records += 1
+
+                elif mod == "product_code_ecc":
+                    codec = prod_cache[dw]
+                    # Check 100% of clean encodings via independent H*row^T==0 & H*col^T==0 nullspace + systematic bits
+                    if exp_det == 0 and exp_cor == 0 and d == exp_d and "Isolation" not in r["test_case"]:
+                        assert codec._extract_data(codec._rows_from_cw(cw)) == d, (
+                            f"ProductCode data extraction mismatch in {ds}:{idx+1}"
+                        )
+                        assert codec.is_clean(codec._rows_from_cw(cw)), (
+                            f"ProductCode nonzero syndrome in {ds}:{idx+1}"
+                        )
+                        assert cw == codec.encode(d), f"ProductCode clean encode mismatch in {ds}:{idx+1}"
+                        checked_records += 1
+                    elif dw in (4, 8) or ("2x2 Rect" in r["test_case"]) or (idx % 10 == 0):
+                        assert codec.decode(cw) == (exp_d, exp_det, exp_cor), (
+                            f"ProductCode decode mismatch in {ds}:{idx+1}"
                         )
                         checked_records += 1
 
@@ -1370,6 +1390,94 @@ def test_convolutional_against_independent_trellis() -> None:
                 assert codec.decode(rx) == indep_viterbi_traceback(rx, w)
 
 
+def test_product_code_against_independent_algebra() -> None:
+    """Validate ProductCodeCodec against independent 2D GF(2) SECDED tensor algebra, d_min=16, & 1..4-bit/rect recovery."""
+    def indep_secded_h(k: int) -> Tuple[int, List[int]]:
+        p = 1
+        while (1 << p) - 1 < k + p:
+            p += 1
+        non_pow2 = [v for v in range(1, 1 << p) if v & (v - 1)]
+        cols = non_pow2[:k] + [1 << r for r in range(p)]
+        return k + p + 1, cols
+
+    rng = random.Random(9109)
+    for w in WIDTHS:
+        kr, kc = PRODUCT_DIMS[w]
+        nr, cols_r = indep_secded_h(kr)
+        nc, cols_c = indep_secded_h(kc)
+        n = nr * nc
+        codec = ProductCodeCodec.for_width(w)
+        assert (codec.kr, codec.kc, codec.nr, codec.nc, codec.n) == (kr, kc, nr, nc, n)
+        assert codec.d_min == 16 and codec.t == 7
+
+        def check_indep_valid(cw: int) -> bool:
+            rows = [(cw >> (r * nc)) & ((1 << nc) - 1) for r in range(nr)]
+            for r in range(nr):
+                syn = 0
+                for j, col_v in enumerate(cols_c):
+                    if (rows[r] >> j) & 1:
+                        syn ^= col_v
+                if syn != 0 or (popcount(rows[r]) & 1) != 0:
+                    return False
+            for c in range(nc):
+                col_w = sum(((rows[r] >> c) & 1) << r for r in range(nr))
+                syn = 0
+                for j, col_v in enumerate(cols_r):
+                    if (col_w >> j) & 1:
+                        syn ^= col_v
+                if syn != 0 or (popcount(col_w) & 1) != 0:
+                    return False
+            return True
+
+        # Exact d_min=16 global proof over all nonzero codewords for w4 & w8
+        if w <= 8:
+            min_wt = n + 1
+            for m in range(1, 1 << w):
+                cw_m = codec.encode(m)
+                assert check_indep_valid(cw_m)
+                min_wt = min(min_wt, popcount(cw_m))
+            assert min_wt == 16
+        else:
+            wts = [popcount(codec.encode(1 << b)) for b in range(w)]
+            assert all(wt >= 16 for wt in wts) and min(wts) == 16
+
+        # Linearity and independent nullspace verification
+        mask = (1 << w) - 1
+        a = rng.getrandbits(w) & mask
+        b = rng.getrandbits(w) & mask
+        cw_a = codec.encode(a)
+        cw_b = codec.encode(b)
+        assert check_indep_valid(cw_a) and check_indep_valid(cw_b)
+        assert codec.encode(a ^ b) == (cw_a ^ cw_b)
+        assert codec.decode(cw_a) == (a, 0, 0)
+
+        # Exhaustive 1-bit recovery across all n positions
+        for i in range(n):
+            assert codec.decode(cw_a ^ (1 << i)) == (a, 1, 1)
+
+        # Exhaustive 2-bit recovery for w4..w32; wide sampled for w64..w128
+        pairs = list(combinations(range(n), 2))
+        chk2 = pairs if w <= 32 else rng.sample(pairs, 1500)
+        for i, j in chk2:
+            assert codec.decode(cw_a ^ (1 << i) ^ (1 << j)) == (a, 1, 1)
+
+        # Weight-3 recovery & 2x2 rectangular stopping-set erasure checks
+        for _ in range(400):
+            err3 = sum(1 << p for p in rng.sample(range(n), 3))
+            assert codec.decode(cw_a ^ err3) == (a, 1, 1)
+        for _ in range(32):
+            r1, r2 = sorted(rng.sample(range(nr), 2))
+            c1, c2 = sorted(rng.sample(range(nc), 2))
+            rect = (1 << (r1 * nc + c1)) | (1 << (r1 * nc + c2)) | (1 << (r2 * nc + c1)) | (1 << (r2 * nc + c2))
+            assert codec.decode(cw_a ^ rect) == (a, 1, 1)
+
+        # Out-of-radius 8-bit errors never produce false unflagged clean acceptance
+        for _ in range(100):
+            err8 = sum(1 << p for p in rng.sample(range(n), 8))
+            dout, det, cor = codec.decode(cw_a ^ err8)
+            assert det == 1 and (cor == 0 or dout == a)
+
+
 def main() -> None:
     t0 = time.time()
     test_rs_against_reedsolo()
@@ -1392,6 +1500,8 @@ def main() -> None:
     print("[PASS] Cyclic oracle validated against GF(2)[x] CRC-8/16-T10-DIF/32C, d_min>=6, & 1..2-bit DEC (w4..w128)")
     test_convolutional_against_independent_trellis()
     print("[PASS] Convolutional oracle validated against GF(2)[D] convolution (7,5)_8, d_min=5, & backward-traceback Viterbi (w4..w128)")
+    test_product_code_against_independent_algebra()
+    print("[PASS] ProductCode oracle validated against independent 2D GF(2) SECDED tensor, d_min=16, & 1..4-bit/rect recovery (w4..w128)")
     test_classic_oracles_against_linear_algebra()
     print("[PASS] Classic oracles (Parity, Hamming SEC, SECDED, CRC-8, Repetition) validated (w4..w128)")
     test_jsonl_corpus_spot_and_full_checks()

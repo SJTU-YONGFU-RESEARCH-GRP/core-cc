@@ -259,4 +259,14 @@ if [[ -f "$CONV_DS" ]]; then
   echo
 fi
 
+PROD_DS="$ROOT/dataset/core_cc_vectors_product_code_w${WIDTH}_$([[ ${WIDTH} -le 8 ]] && echo exhaust || echo crv).jsonl"
+if [[ -f "$PROD_DS" ]]; then
+  echo "## 2D Product Code (SECDED x SECDED)"
+  echo "[1] Root product_code_ecc omitted (flawed wrapper over SEC hamming_secded_ecc; see triage CSV):"
+  echo "[2] Universal driver + golden repaired w${WIDTH}:"
+  run_univ_ds repaired_golden TEST_PRODUCT_CODE "product_code_ecc_w${WIDTH}" "$PROD_DS" "-Wno-EOFNEWLINE" \
+    "$GOLD/generated/product_code_ecc_w${WIDTH}.v"
+  echo
+fi
+
 echo "Done."

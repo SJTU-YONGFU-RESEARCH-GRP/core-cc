@@ -1,6 +1,6 @@
 # Repaired Golden RTL (Reference Track)
 
-Reconstructed reference RTL for the **15 verified ECC classes** (**16 implementation groups** across widths `4..128`) evaluated by `testbenches/universal_driver.cpp` against `dataset/*.jsonl`. See [`../../status.md`](../../status.md) for the reconciled matrix and evidence limits.
+Reconstructed reference RTL for the **16 verified ECC classes** (**17 implementation groups** across widths `4..128`) evaluated by `testbenches/universal_driver.cpp` against `dataset/*.jsonl`. See [`../../status.md`](../../status.md) for the reconciled matrix and evidence limits.
 
 | File | Fix summary |
 |------|-------------|
@@ -34,6 +34,8 @@ Reconstructed reference RTL for the **15 verified ECC classes** (**16 implementa
 | `generated/cyclic_ecc_w{4,8,16,32,64,128}.v` | Repaired Shortened Cyclic Code (`x^4+x+1`, `CRC-8-CCITT`, `CRC-16-T10-DIF`, `CRC-32C Castagnoli`) XOR encoder + Meggitt right-shift `1/2`-bit error-trapping FSM (`t=1..2, d_min=3..6`) — `src/generate_cyclic_repaired_verilog.py` |
 | `convolutional_ecc.v` | Top-level `DATA_WIDTH` (`4..128`) wrapper over `generated/convolutional_ecc_w*.v` |
 | `generated/convolutional_ecc_w{4,8,16,32,64,128}.v` | Repaired Rate-1/2 `K=3` `(7,5)_8` terminated convolutional encoder + register-exchange Viterbi ML FSM (`d_min=5, t=2`) — `src/generate_convolutional_repaired_verilog.py` |
+| `product_code_ecc.v` | Top-level `DATA_WIDTH` (`4..128`) wrapper over `generated/product_code_ecc_w*.v` |
+| `generated/product_code_ecc_w{4,8,16,32,64,128}.v` | Repaired 2D Systematic `SECDED x SECDED` Product Code encoder + 3-iter Row/Col + `2x2` erasure FSM (`d_min=16, t=7`) — `src/generate_product_code_repaired_verilog.py` |
 
 ## Regenerate Generated RTL
 
@@ -52,11 +54,12 @@ python3 src/generate_rm_repaired_verilog.py    # reed_muller_ecc.v + reed_muller
 python3 src/generate_fire_code_repaired_verilog.py # fire_code_ecc.v + fire_code_ecc_w4..w128
 python3 src/generate_cyclic_repaired_verilog.py    # cyclic_ecc.v + cyclic_ecc_w4..w128
 python3 src/generate_convolutional_repaired_verilog.py # convolutional_ecc.v + convolutional_ecc_w4..w128
+python3 src/generate_product_code_repaired_verilog.py  # product_code_ecc.v + product_code_ecc_w4..w128
 ```
 
 ## Regression
 
-Full golden matrix (104 invocations across all 15 classes / 96 JSONL files):
+Full golden matrix (110 invocations across all 16 classes / 102 JSONL files):
 
 ```bash
 bash testbenches/run_univ_golden_all.sh
@@ -75,6 +78,7 @@ bash testbenches/run_univ_rm_all.sh              # RM w4/w8 exhaust, w16..w128 C
 bash testbenches/run_univ_fire_code_all.sh       # Fire Code w4/w8 exhaust, w16..w128 CRV + wrapper w8/w128
 bash testbenches/run_univ_cyclic_all.sh          # Cyclic w4/w8 exhaust, w16..w128 CRV + wrapper w8/w128
 bash testbenches/run_univ_convolutional_all.sh   # Convolutional w4/w8 exhaust, w16..w128 CRV + wrapper w8/w128
+bash testbenches/run_univ_product_code_all.sh    # ProductCode w4/w8 exhaust, w16..w128 CRV + wrapper w8/w128
 bash testbenches/run_univ_bch_w4.sh              # BCH w4 exhaust (27)
 bash testbenches/run_univ_bch_w8.sh              # BCH w8 exhaust (35)
 bash testbenches/run_univ_bch_w16_lut.sh         # BCH w16 LUT exhaust (5041)
@@ -85,7 +89,7 @@ bash testbenches/run_univ_bch_w64.sh             # BCH w64 CRV (11678)
 bash testbenches/run_univ_bch_w128.sh            # BCH w128 CRV (36590)
 ```
 
-Python oracles live in `src/bch_codec.py`, `src/rs_codec.py`, `src/golay_codec.py`, `src/polar_codec.py`, `src/turbo_codec.py`, `src/ldpc_codec.py`, `src/reed_muller_codec.py`, `src/fire_code_codec.py`, `src/cyclic_codec.py`, `src/convolutional_codec.py`, and `dataset/generate_vectors.py`.
+Python oracles live in `src/bch_codec.py`, `src/rs_codec.py`, `src/golay_codec.py`, `src/polar_codec.py`, `src/turbo_codec.py`, `src/ldpc_codec.py`, `src/reed_muller_codec.py`, `src/fire_code_codec.py`, `src/cyclic_codec.py`, `src/convolutional_codec.py`, `src/product_code_codec.py`, and `dataset/generate_vectors.py`.
 
 `verilogs/repaired_golden/` is the self-contained active source of truth for the `run_univ_*.sh` regression track (legacy `run_all.sh` / 26-ECC scripts read root `verilogs/`, which also retains unverified/raw modules outside this track).
 

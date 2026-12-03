@@ -9,7 +9,7 @@ bash testbenches/run_univ_golden_all.sh
 /usr/bin/python3 -m pytest -p no:cacheprovider -v scripts/validate_oracles.py
 ```
 
-Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, Turbo, LDPC, RM, Fire Code, Cyclic, Convolutional, and BCH signoff (**104** Verilator suites; `361,794` total vector executions). Logs under `testbenches/.golden_all_logs/`.
+Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, Turbo, LDPC, RM, Fire Code, Cyclic, Convolutional, Product Code, and BCH signoff (**110** Verilator suites; `382,209` total vector executions). Logs under `testbenches/.golden_all_logs/`.
 
 ### Classic ECC signoff (parity / Hamming SEC / SECDED)
 
@@ -240,6 +240,20 @@ bash testbenches/run_univ_cyclic_all.sh
 /usr/bin/python3 src/generate_convolutional_repaired_verilog.py  # convolutional_ecc.v + w4..w128
 /usr/bin/python3 dataset/gen_convolutional_all_vectors.py
 bash testbenches/run_univ_convolutional_all.sh
+```
+
+## 2D Product Code golden (w4–w128, SECDED x SECDED Iterative + 2x2 Erasure FSM)
+
+| Width | Geometry (`krxkc -> nrxnc`, `d_min`, `t`) | Dataset | Vectors |
+|-------|-------------------------------------------|---------|---------|
+| w4 | `2x2 -> 6x6=36b, d_min=16, t=7` | `core_cc_vectors_product_code_w4_exhaust.jsonl` | 3,384 |
+| w8 | `2x4 -> 6x8=48b, d_min=16, t=7` | `core_cc_vectors_product_code_w8_exhaust.jsonl` | 3,508 |
+| w16, w32, w64, w128 | `8x8=64 / 8x13=104 / 13x13=169 / 13x22=286b` | `core_cc_vectors_product_code_w{16,32,64,128}_crv.jsonl` | 2,872 / 3,158 / 3,633 / 3,860 |
+
+```bash
+/usr/bin/python3 src/generate_product_code_repaired_verilog.py   # product_code_ecc.v + w4..w128
+/usr/bin/python3 dataset/gen_product_code_all_vectors.py
+bash testbenches/run_univ_product_code_all.sh
 ```
 
 ## Other ECC modules

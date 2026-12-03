@@ -172,6 +172,15 @@ def main() -> None:
             "Clean + isolation + 1-bit exhaust + CRV 2..5-bit (Rate-1/2 K=3 (7,5)_8, d_min=5, t=2)",
             f"generated/convolutional_ecc_w{w}.v")
 
+    for w, dims in ((4, "6x6"), (8, "6x8")):
+        add(rows, "ProductCode", w, f"core_cc_vectors_product_code_w{w}_exhaust.jsonl",
+            f"All clean + isolation + exhaustive 1/2-bit + CRV 3..5/8-bit + 2x2 rect ({dims}, d_min=16, t=7)",
+            f"generated/product_code_ecc_w{w}.v")
+    for w, dims in ((16, "8x8"), (32, "8x13"), (64, "13x13"), (128, "13x22")):
+        add(rows, "ProductCode", w, f"core_cc_vectors_product_code_w{w}_crv.jsonl",
+            f"Clean + isolation + 1-bit exhaust + CRV 2..5/8-bit + 2x2 rect ({dims}, d_min=16, t=7)",
+            f"generated/product_code_ecc_w{w}.v")
+
     unique = sum(
         r["vectors"] for r in rows
         if r["vectors"] is not None and r["module"] != "CRC (comb)"

@@ -307,6 +307,32 @@
         #error "TEST_CONVOLUTIONAL requires DATA_WIDTH in {4,8,16,32,64,128}"
     #endif
     #define TARGET_MODULE "convolutional_ecc"
+#elif defined(TEST_PRODUCT_CODE)
+    #if defined(PRODUCT_CODE_USE_WRAPPER)
+        #include "Vproduct_code_ecc.h"
+        #define DUT_CLASS Vproduct_code_ecc
+    #elif DATA_WIDTH == 4
+        #include "Vproduct_code_ecc_w4.h"
+        #define DUT_CLASS Vproduct_code_ecc_w4
+    #elif DATA_WIDTH == 8
+        #include "Vproduct_code_ecc_w8.h"
+        #define DUT_CLASS Vproduct_code_ecc_w8
+    #elif DATA_WIDTH == 16
+        #include "Vproduct_code_ecc_w16.h"
+        #define DUT_CLASS Vproduct_code_ecc_w16
+    #elif DATA_WIDTH == 32
+        #include "Vproduct_code_ecc_w32.h"
+        #define DUT_CLASS Vproduct_code_ecc_w32
+    #elif DATA_WIDTH == 64
+        #include "Vproduct_code_ecc_w64.h"
+        #define DUT_CLASS Vproduct_code_ecc_w64
+    #elif DATA_WIDTH == 128
+        #include "Vproduct_code_ecc_w128.h"
+        #define DUT_CLASS Vproduct_code_ecc_w128
+    #else
+        #error "TEST_PRODUCT_CODE requires DATA_WIDTH in {4,8,16,32,64,128}"
+    #endif
+    #define TARGET_MODULE "product_code_ecc"
 #else
     #include "Vparity_ecc.h"
     #define DUT_CLASS Vparity_ecc
@@ -348,6 +374,8 @@
     #define CODEWORD_USES_WIDE (DATA_WIDTH > 32)
 #elif defined(TEST_CONVOLUTIONAL)
     #define CODEWORD_USES_WIDE (((DATA_WIDTH + 2) * 2) > 64)
+#elif defined(TEST_PRODUCT_CODE)
+    #define CODEWORD_USES_WIDE (DATA_WIDTH > 16)
 #else
     #define CALC_SEC_WIDTH(dw) \
         ((dw) <= 2 ? 5 : (dw) <= 4 ? 7 : (dw) <= 8 ? 12 : (dw) <= 16 ? 21 : \
@@ -574,7 +602,8 @@ static bool encode_until_valid(DUT_CLASS* dut, int* cycles_out) {
 
 static bool decode_until_valid(DUT_CLASS* dut, int* cycles_out) {
 #if defined(TEST_TURBO) || defined(TEST_LDPC) || defined(TEST_FIRE_CODE) || \
-    defined(TEST_CYCLIC) || defined(TEST_CONVOLUTIONAL) || (defined(TEST_BCH) && \
+    defined(TEST_CYCLIC) || defined(TEST_CONVOLUTIONAL) || defined(TEST_PRODUCT_CODE) || \
+    (defined(TEST_BCH) && \
     (DATA_WIDTH == 32 || DATA_WIDTH == 64 || DATA_WIDTH == 128 || \
      (DATA_WIDTH == 16 && defined(BCH_FSM_DECODER))))
     // FSM decoder: pulse decode_en once, then poll valid_out.

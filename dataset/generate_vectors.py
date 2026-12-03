@@ -1657,6 +1657,63 @@ class ECCDatasetGenerator:
     )
     return count
 
+  def generate_product_code_vectors(self, width: int) -> int:
+    """Generate exhaustive (w4/w8) or CRV (w16..w128) 2D SECDED x SECDED Product Code vectors."""
+    from product_code_codec import ProductCodeCodec  # noqa: E402
+
+    cfg_map = {
+        4: (None, 8, [(1, 16), (2, 2)], {3: 500, 4: 500, 5: 300, 8: 200}),
+        8: (None, 16, [(1, 8), (2, 1)], {3: 600, 4: 600, 5: 300, 8: 200}),
+        16: (100, 20, [(1, 2)], {2: 1000, 3: 600, 4: 500, 5: 300, 8: 200}),
+        32: (200, 30, [(1, 1)], {2: 1200, 3: 600, 4: 500, 5: 300, 8: 200}),
+        64: (300, 40, [(1, 1)], {2: 1500, 3: 600, 4: 500, 5: 300, 8: 200}),
+        128: (400, 50, [(1, 1)], {2: 1500, 3: 600, 4: 500, 5: 300, 8: 200}),
+    }
+    if width not in cfg_map:
+      raise ValueError(f"Unsupported ProductCode width: {width}")
+
+    codec = ProductCodeCodec.for_width(width)
+    count = self._emit_codec_corpus(
+        "product_code_ecc", "ProductCode", width, codec, *cfg_map[width]
+    )
+
+    # Also add deterministic 2x2 rectangular stopping-set patterns exercising S_RECT erasure recovery
+    mask = (1 << width) - 1
+    n_rect = 24
+    rect_added = 0
+    for i in range(n_rect):
+      d = random.getrandbits(width) & mask
+      cw = codec.encode(d)
+      r1, r2 = sorted(random.sample(range(codec.nr), 2))
+      c1, c2 = sorted(random.sample(range(codec.nc), 2))
+      err = (
+          (1 << (r1 * codec.nc + c1))
+          | (1 << (r1 * codec.nc + c2))
+          | (1 << (r2 * codec.nc + c1))
+          | (1 << (r2 * codec.nc + c2))
+      )
+      cw_err = cw ^ err
+      d_out, det, cor = codec.decode(cw_err)
+      self.add_vector(
+          "product_code_ecc",
+          width,
+          codec.n,
+          d,
+          cw_err,
+          d_out,
+          det,
+          cor,
+          f"w{width} [ProductCode 2x2 Rect] {i} r=({r1},{r2}) c=({c1},{c2})",
+      )
+      rect_added += 1
+
+    total = count + rect_added
+    print(
+        f"[ProductCode w{width}] total {total} vectors "
+        f"({codec.nr}x{codec.nc}={codec.n}b, d_min={codec.d_min}, t={codec.t}, rect2x2={rect_added})"
+    )
+    return total
+
   def generate_bch_w32_crv(self, num_random_per_tier: int = 1000) -> None:
     """Backward-compatible wrapper."""
     self.generate_bch_large_crv(32, num_random_per_tier=num_random_per_tier)
