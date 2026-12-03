@@ -95,3 +95,9 @@ Cyclic,16,2940,"Clean + isolation + exhaustive 1/2-bit + CRV 3..5-bit (CRC-16-T1
 Cyclic,32,4202,"Clean + isolation + exhaustive 1/2-bit + CRV 3..5-bit (CRC-32C Castagnoli, t=2, d_min>=6)",generated/cyclic_ecc_w32.v,PASS,core_cc_vectors_cyclic_w32_crv.jsonl
 Cyclic,64,3532,"Clean + isolation + 1-bit exhaust + CRV 2..5-bit (CRC-32C Castagnoli, t=2, d_min>=6)",generated/cyclic_ecc_w64.v,PASS,core_cc_vectors_cyclic_w64_crv.jsonl
 Cyclic,128,4310,"Clean + isolation + 1-bit exhaust + CRV 2..5-bit (CRC-32C Castagnoli, t=2, d_min>=6)",generated/cyclic_ecc_w128.v,PASS,core_cc_vectors_cyclic_w128_crv.jsonl
+Convolutional,4,920,"All clean + isolation + exhaustive 1/2/3-bit (Rate-1/2 K=3 (7,5)_8, d_min=5, t=2)",generated/convolutional_ecc_w4.v,PASS,core_cc_vectors_convolutional_w4_exhaust.jsonl
+Convolutional,8,2632,"All clean + isolation + exhaustive 1/2/3-bit + 4-bit (Rate-1/2 K=3 (7,5)_8, d_min=5, t=2)",generated/convolutional_ecc_w8.v,PASS,core_cc_vectors_convolutional_w8_exhaust.jsonl
+Convolutional,16,2522,"Clean + isolation + exhaustive 1/2-bit + CRV 3..5-bit (Rate-1/2 K=3 (7,5)_8, d_min=5, t=2)",generated/convolutional_ecc_w16.v,PASS,core_cc_vectors_convolutional_w16_crv.jsonl
+Convolutional,32,4344,"Clean + isolation + exhaustive 1/2-bit + CRV 3..5-bit (Rate-1/2 K=3 (7,5)_8, d_min=5, t=2)",generated/convolutional_ecc_w32.v,PASS,core_cc_vectors_convolutional_w32_crv.jsonl
+Convolutional,64,3472,"Clean + isolation + 1-bit exhaust + CRV 2..5-bit (Rate-1/2 K=3 (7,5)_8, d_min=5, t=2)",generated/convolutional_ecc_w64.v,PASS,core_cc_vectors_convolutional_w64_crv.jsonl
+Convolutional,128,4410,"Clean + isolation + 1-bit exhaust + CRV 2..5-bit (Rate-1/2 K=3 (7,5)_8, d_min=5, t=2)",generated/convolutional_ecc_w128.v,PASS,core_cc_vectors_convolutional_w128_crv.jsonl

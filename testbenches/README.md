@@ -9,7 +9,7 @@ bash testbenches/run_univ_golden_all.sh
 /usr/bin/python3 -m pytest -p no:cacheprovider -v scripts/validate_oracles.py
 ```
 
-Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, Turbo, LDPC, RM, Fire Code, Cyclic, and BCH signoff (**98** Verilator suites; `343,494` total vector executions). Logs under `testbenches/.golden_all_logs/`.
+Runs classic CRV when JSONL exists (else 50-vector smoke), plus Repetition, CRC-comb, RS, Golay, Polar, Turbo, LDPC, RM, Fire Code, Cyclic, Convolutional, and BCH signoff (**104** Verilator suites; `361,794` total vector executions). Logs under `testbenches/.golden_all_logs/`.
 
 ### Classic ECC signoff (parity / Hamming SEC / SECDED)
 
@@ -226,6 +226,20 @@ bash testbenches/run_univ_fire_code_all.sh
 /usr/bin/python3 src/generate_cyclic_repaired_verilog.py      # cyclic_ecc.v + w4..w128
 /usr/bin/python3 dataset/gen_cyclic_all_vectors.py
 bash testbenches/run_univ_cyclic_all.sh
+```
+
+## Convolutional Code golden (w4–w128, Rate-1/2 K=3 (7,5)_8 Viterbi FSM)
+
+| Width | Code (`K`, `(g1,g2)`, `d_min`, `t`, `N`) | Dataset | Vectors |
+|-------|------------------------------------------|---------|---------|
+| w4 | `K=3 (7,5)_8, d_min=5, t=2, N=12` | `core_cc_vectors_convolutional_w4_exhaust.jsonl` | 920 |
+| w8 | `K=3 (7,5)_8, d_min=5, t=2, N=20` | `core_cc_vectors_convolutional_w8_exhaust.jsonl` | 2,632 |
+| w16, w32, w64, w128 | `K=3 (7,5)_8, d_min=5, t=2, N=36/68/132/260` | `core_cc_vectors_convolutional_w{16,32,64,128}_crv.jsonl` | 2,522 / 4,344 / 3,472 / 4,410 |
+
+```bash
+/usr/bin/python3 src/generate_convolutional_repaired_verilog.py  # convolutional_ecc.v + w4..w128
+/usr/bin/python3 dataset/gen_convolutional_all_vectors.py
+bash testbenches/run_univ_convolutional_all.sh
 ```
 
 ## Other ECC modules

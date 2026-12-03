@@ -1,6 +1,6 @@
 # CORE-CC Repair & Regression Status
 
-Last reconciled: 2026-12-02
+Last reconciled: 2026-12-03
 
 This document tracks the reconstructed reference RTL track for CORE-CC-Bench: available artifacts, retained regression evidence, independent oracle validation, raw-track autopsy results, and reproduction commands. “PASS” means that a retained or reproduced regression completed with no observed driver failures. It is not a formal proof or production sign-off.
 
@@ -10,18 +10,18 @@ This document tracks the reconstructed reference RTL track for CORE-CC-Bench: av
 
 | Metric | Value |
 |--------|------:|
-| Functional ECC classes | **14** |
-| RTL implementation groups | **15** (CRC serial and CRC comb are separate groups) |
-| Distinct JSONL vector files | **90** |
-| Exact JSONL records | **311,042** |
-| Documented matrix rows | **96** |
-| Regression invocations in `run_univ_golden_all.sh` | **98** |
-| Vector executions in those 98 invocations | **343,494** |
-| Retained regression evidence | **PASS logs (98 suites; re-verified 2026-12-02)** |
+| Functional ECC classes | **15** |
+| RTL implementation groups | **16** (CRC serial and CRC comb are separate groups) |
+| Distinct JSONL vector files | **96** |
+| Exact JSONL records | **329,342** |
+| Documented matrix rows | **102** |
+| Regression invocations in `run_univ_golden_all.sh` | **104** |
+| Vector executions in those 104 invocations | **361,794** |
+| Retained regression evidence | **PASS logs (104 suites; re-verified 2026-12-03)** |
 | Driver | `testbenches/universal_driver.cpp` |
 | Full regression | `bash testbenches/run_univ_golden_all.sh` |
 
-> **Counting convention:** The fourteen functional classes are parity, Hamming SEC, SECDED, CRC, repetition, BCH, Reed–Solomon, Golay(23,12), Polar(2W,W), Rate-1/3 Turbo(`1+D+D^2`), Rate-1/2 Structured/QC-LDPC, Systematic Reed–Muller(`RM(r,m)`), Systematic Cyclic Fire Code (`(x^c+1)p(x)`), and Shortened Cyclic Code (`cyclic_ecc`). The CSV has 96 documented RTL/configuration rows; its **333,412** row-level vector count includes CRC serial and combinational implementations separately. The full shell regression makes 98 invocations because BCH w16 runs LUT, COMB, and FSM separately; counting both additional w16 runs gives **343,494** vector executions. CRC serial and comb share one JSONL file per width; BCH-w16 variants share the 5,041-line w16 file. “Exact JSONL records” is a canonical record deduplication across the 90 matrix-selected files.
+> **Counting convention:** The fifteen functional classes are parity, Hamming SEC, SECDED, CRC, repetition, BCH, Reed–Solomon, Golay(23,12), Polar(2W,W), Rate-1/3 Turbo(`1+D+D^2`), Rate-1/2 Structured/QC-LDPC, Systematic Reed–Muller(`RM(r,m)`), Systematic Cyclic Fire Code (`(x^c+1)p(x)`), Shortened Cyclic Code (`cyclic_ecc`), and Rate-1/2 `K=3` Convolutional (`convolutional_ecc`). The CSV has 102 documented RTL/configuration rows; its **351,712** row-level vector count includes CRC serial and combinational implementations separately. The full shell regression makes 104 invocations because BCH w16 runs LUT, COMB, and FSM separately; counting both additional w16 runs gives **361,794** vector executions. CRC serial and comb share one JSONL file per width; BCH-w16 variants share the 5,041-line w16 file. “Exact JSONL records” is a canonical record deduplication across the 96 matrix-selected files.
 
 Detailed table: [`results/golden_signoff_matrix.csv`](results/golden_signoff_matrix.csv). Regenerate the CSV with `python3 scripts/export_golden_signoff_matrix.py`.
 
@@ -35,7 +35,7 @@ RAW RTL snapshot  →  Software oracle  →  Metaprogram / Hand Repair  →  CRV
 ```
 
 1. **Autopsy** — Preserved raw RTL evaluated through Verilator + JSONL vectors across all 60 raw/d96ee52 rows (`scripts/audit_raw_track.py` → [`results/raw_track_autopsy.csv`](results/raw_track_autopsy.csv)), classifying `MISSING_RTL`, `BUILD_FAIL`, `MISNAMED_SEC_ONLY`, `PLACEHOLDER_DECODER`, and `SEMANTIC_FAIL` outcomes.
-2. **Software oracle** — GF(2^m) algebra, bit-as-byte LFSR/CRC model, classic linear codes, and BCH/RS/Golay/Polar/Turbo/LDPC/RM/Fire/Cyclic codec implementations in `src/` and `dataset/generate_vectors.py`, independently validated by `scripts/validate_oracles.py` (`83,472` JSONL cross-checks across all 90 datasets + `reedsolo`, GF(2)[x], Kronecker $G_N$, `(1+D+D^2)`, GF(2) nullspace/girth, Mobius ANF/$RM(m-r-1,m)$, Fire $(x^c+1)p(x)$, and Shortened Cyclic GF(2)[x] `d_min` / `1..2`-bit algebra).
+2. **Software oracle** — GF(2^m) algebra, bit-as-byte LFSR/CRC model, classic linear codes, and BCH/RS/Golay/Polar/Turbo/LDPC/RM/Fire/Cyclic/Convolutional codec implementations in `src/` and `dataset/generate_vectors.py`, independently validated by `scripts/validate_oracles.py` (`89,401` JSONL cross-checks across all 96 datasets + `reedsolo`, GF(2)[x], Kronecker $G_N$, `(1+D+D^2)`, GF(2) nullspace/girth, Mobius ANF/$RM(m-r-1,m)$, Fire $(x^c+1)p(x)$, Shortened Cyclic GF(2)[x] `d_min` / `1..2`-bit algebra, and Convolutional `(7,5)_8` GF(2)[D] convolution + backward-traceback Viterbi).
 3. **RTL repair** — Hand-fix simple parametric modules; meta-generate complex decoders (CRC comb, RS PGZ, BCH LUT/FSM).
 4. **CRV vectors** — Walking-one/zero, exhaustive single-error, multi-error bombing in `dataset/`.
 5. **Regression** — Unified C++ driver across configured widths. Verifies decode outputs/flags against JSONL expectations (including `error_corrected` on CRC), checks RTL `encode_en` `codeword_out` against clean-vector oracle codewords (with `codeword_in = 0` isolation), and runs unique-payload `encode → decode` round-trips.
@@ -61,6 +61,7 @@ RAW RTL snapshot  →  Software oracle  →  Metaprogram / Hand Repair  →  CRV
 | 13 | **Reed–Muller (`RM(r,m)`)** | w4–w128 | PASS logs retained | `verilogs/repaired_golden/reed_muller_ecc.v`, `generated/reed_muller_ecc_w*.v` | Metaprogrammed (Systematic + Reed Majority-Logic peeling + re-encode flags) |
 | 14 | **Fire Code (cyclic burst)** | w4–w128 | PASS logs retained | `verilogs/repaired_golden/fire_code_ecc.v`, `generated/fire_code_ecc_w*.v` | Metaprogrammed (GF(2)[x] `(x^c+1)p(x)` encoder + Meggitt burst-trapping FSM) |
 | 15 | **Cyclic Code (shortened)** | w4–w128 | PASS logs retained | `verilogs/repaired_golden/cyclic_ecc.v`, `generated/cyclic_ecc_w*.v` | Metaprogrammed (GF(2)[x] systematic encoder + Meggitt `1/2`-bit trapping FSM) |
+| 16 | **Convolutional (`K=3`, `(7,5)_8`)** | w4–w128 | PASS logs retained | `verilogs/repaired_golden/convolutional_ecc.v`, `generated/convolutional_ecc_w*.v` | Metaprogrammed (Rate-1/2 GF(2) trellis encoder + register-exchange Viterbi FSM) |
 
 ---
 
@@ -148,6 +149,14 @@ RAW RTL snapshot  →  Software oracle  →  Metaprogram / Hand Repair  →  CRV
   - w4, w8: `core_cc_vectors_cyclic_w{N}_exhaust.jsonl` (all clean + isolation + exhaustive `1/2/3`-bit + w8 4-bit)
   - w16–w128: `core_cc_vectors_cyclic_w{N}_crv.jsonl` (clean + isolation + exhaustive `1`-bit + exhaustive `2`-bit on `w16`/`w32` + CRV `2..5`-bit)
 
+### Rate-1/2 `K=3` `(7,5)_8` Convolutional Code (`convolutional_ecc`) (metaprogrammed, Viterbi FSM)
+
+- **Oracle:** `src/convolutional_codec.py` (terminated Rate-1/2 `K=3` `(7,5)_8` code with $m=2$ zero tail bits preserving legacy `CODEWORD_WIDTH = (DATA_WIDTH+2)*2`, $d_{\min}=5, t=2$; bit-exact canonical register-exchange Viterbi ML decoder with `(0,0)` / `(1,1)` / `(1,0)` bounded-distance flags)
+- **Generator:** `src/generate_convolutional_repaired_verilog.py` — emits `convolutional_ecc.v` + `generated/convolutional_ecc_w{4..128}.v`; replaces broken root `reverse_lookup` + clean-flag stub with combinational GF(2) trellis encoder and 4-state `T = W + 2` cycle Viterbi FSM (`S_IDLE`/`S_RUN`)
+- **Vectors:** `dataset/gen_convolutional_all_vectors.py`
+  - w4, w8: `core_cc_vectors_convolutional_w{N}_exhaust.jsonl` (all clean + isolation + exhaustive `1/2/3`-bit + w8 4-bit)
+  - w16–w128: `core_cc_vectors_convolutional_w{N}_crv.jsonl` (clean + isolation + exhaustive `1/2`-bit on `w16`/`w32` + CRV `2..5`-bit)
+
 ### BCH (metaprogrammed, width-dependent)
 
 | Width | BCH params | Repaired implementation | Generator | Vectors |
@@ -188,7 +197,7 @@ Compare raw vs repaired:
 |----------|------|
 | `testbenches/universal_driver.cpp` | Shared JSONL regression driver (all ECC types) |
 | `testbenches/ecc_test_utils.h` | JSONL parsing / assertion helpers |
-| `testbenches/run_univ_golden_all.sh` | One-shot full regression (98 invocations; 96 logical CSV rows) |
+| `testbenches/run_univ_golden_all.sh` | One-shot full regression (104 invocations; 102 logical CSV rows) |
 
 ### Per-family scripts
 
@@ -205,6 +214,7 @@ Compare raw vs repaired:
 | RM | `run_univ_rm_all.sh` (w4..w128 + `reed_muller_ecc.v` wrapper w8/w128) |
 | Fire Code | `run_univ_fire_code_all.sh` (w4..w128 + `fire_code_ecc.v` wrapper w8/w128) |
 | Cyclic | `run_univ_cyclic_all.sh` (w4..w128 + `cyclic_ecc.v` wrapper w8/w128) |
+| Convolutional | `run_univ_convolutional_all.sh` (w4..w128 + `convolutional_ecc.v` wrapper w8/w128) |
 | BCH w4/w8 | `run_univ_bch_w4.sh`, `run_univ_bch_w8.sh` |
 | BCH w16 | `run_univ_bch_w16_lut.sh`, `run_univ_bch_w16_pgz.sh`, `run_univ_bch_w16_comb.sh` |
 | BCH w32/w64/w128 | `run_univ_bch_w32.sh`, `run_univ_bch_w64.sh`, `run_univ_bch_w128.sh` |
@@ -228,6 +238,7 @@ python3 dataset/gen_ldpc_all_vectors.py
 python3 dataset/gen_rm_all_vectors.py
 python3 dataset/gen_fire_code_all_vectors.py
 python3 dataset/gen_cyclic_all_vectors.py
+python3 dataset/gen_convolutional_all_vectors.py
 python3 dataset/gen_w4_exhaust.py
 python3 dataset/gen_w8_exhaust.py
 python3 dataset/gen_w16_exhaust.py
@@ -244,6 +255,7 @@ python3 src/generate_ldpc_repaired_verilog.py
 python3 src/generate_rm_repaired_verilog.py
 python3 src/generate_fire_code_repaired_verilog.py
 python3 src/generate_cyclic_repaired_verilog.py
+python3 src/generate_convolutional_repaired_verilog.py
 python3 src/generate_bch_repaired_verilog.py
 python3 src/generate_bch_decoder_fsm.py
 
@@ -276,6 +288,7 @@ python3 scripts/export_golden_signoff_matrix.py
 | RM | 4–128 | 21,040 | Clean + isolation + exhaustive 1..3-bit (`w4..w16`) + CRV `t+1` exact detection checks |
 | Fire | 4–128 | 14,129 | Clean + isolation + exhaustive `1..b` burst spans + `b+1`/random CRV checks |
 | Cyclic | 4–128 | 17,820 | Clean + isolation + exhaustive `1/2`-bit (`w4..w32`) + CRV `2..5`-bit checks |
+| Convolutional | 4–128 | 18,300 | Clean + isolation + exhaustive `1/2`-bit (`w4..w32`) + `3..5`-bit Viterbi checks |
 
 The counts above are sums of the distinct JSONL files selected by `results/golden_signoff_matrix.csv`; CRC-comb shares the CRC-serial files and is not added to the unique total. “Exhaustive” is limited to the stated error-position space and base payload(s), not all possible messages and error values.
 
@@ -296,6 +309,7 @@ Full per-width breakdown: [`results/golden_signoff_matrix.csv`](results/golden_s
 | `src/reed_muller_codec.py` | Systematic `RM(r,m)` Reed Majority-Logic software oracle |
 | `src/fire_code_codec.py` | Systematic cyclic Fire Code Meggitt burst-trapping software oracle |
 | `src/cyclic_codec.py` | Shortened Cyclic Code Meggitt `1/2`-bit error-trapping software oracle |
+| `src/convolutional_codec.py` | Rate-1/2 `K=3` `(7,5)_8` terminated Viterbi software oracle |
 | `src/generate_crc_comb.py` | Parallel CRC XOR-tree RTL |
 | `src/generate_rs_repaired_verilog.py` | RS repaired RTL (PGZ comb splice) |
 | `src/generate_golay_repaired_verilog.py` | Golay(23,12) repaired RTL + wrapper |
@@ -305,6 +319,7 @@ Full per-width breakdown: [`results/golden_signoff_matrix.csv`](results/golden_s
 | `src/generate_rm_repaired_verilog.py` | Systematic Reed–Muller `RM(r,m)` repaired RTL + wrapper |
 | `src/generate_fire_code_repaired_verilog.py` | Systematic cyclic Fire Code repaired RTL + wrapper |
 | `src/generate_cyclic_repaired_verilog.py` | Shortened Cyclic Code repaired RTL + wrapper |
+| `src/generate_convolutional_repaired_verilog.py` | Rate-1/2 `K=3` `(7,5)_8` Convolutional repaired RTL + wrapper |
 | `src/generate_bch_repaired_verilog.py` | BCH w4/w8/w16 LUT RTL |
 | `src/generate_bch_decoder_fsm.py` | BCH w32/w64/w128 FSM RTL |
 | `src/generate_bch_w16_pgz.py` | BCH w16 BM+Chien FSM |
@@ -312,15 +327,15 @@ Full per-width breakdown: [`results/golden_signoff_matrix.csv`](results/golden_s
 | `dataset/generate_vectors.py` | Core vector oracle / JSONL emitter |
 | `scripts/validate_oracles.py` | Independent oracle validation (`reedsolo`, GF(2)[x], H-matrix, JSONL cross-check) |
 | `scripts/audit_raw_track.py` | Full raw-track + `d96ee52` BCH Verilator autopsy runner |
-| `scripts/triage_remaining_eccs.py` | Static + Verilator RTL triage of the 19 legacy root families with live `repaired_golden` cross-references (`7` promoted, `12` unpromoted) |
+| `scripts/triage_remaining_eccs.py` | Static + Verilator RTL triage of the 19 legacy root families with live `repaired_golden` cross-references (`8` promoted, `11` unpromoted) |
 | `scripts/export_golden_signoff_matrix.py` | Export sign-off table (MD + CSV) |
-| `run_all.sh` / `src/run_analysis.py` | Unified runner defaulting to `--golden` (98 Verilator suites + 11 oracle tests) with `--quick-test`, `--performance-test`, `--triage`, and legacy analysis modes |
+| `run_all.sh` / `src/run_analysis.py` | Unified runner defaulting to `--golden` (104 Verilator suites + 12 oracle tests) with `--quick-test`, `--performance-test`, `--triage`, and legacy analysis modes |
 
 ---
 
 ## Independent Oracle Validation
 
-Suite: `pytest -p no:cacheprovider -v scripts/validate_oracles.py` (`11 passed`).
+Suite: `pytest -p no:cacheprovider -v scripts/validate_oracles.py` (`12 passed`).
 
 | Oracle Scope | Independent Reference | Key Findings |
 |---|---|---|
@@ -332,7 +347,8 @@ Suite: `pytest -p no:cacheprovider -v scripts/validate_oracles.py` (`11 passed`)
 | **LDPC (Rate-1/2)** (`src/ldpc_codec.py`) | Independent GF(2) `H_p^{-1} H_d` systematic generator check, `H_dec` nullspace verification, exact `c4=0` (`w16`–`w128`), exact/bounded `d_min` (`4,5,6` on `w4,w8,w16`), 1/2-bit & bounded checks | Exact encode/decode and JSONL agreement across `w4`–`w128` |
 | **Reed–Muller (`RM(r,m)`)** (`src/reed_muller_codec.py`) | Independent Mobius ANF ($\deg \le r$), $\text{RM}(r,m)^\perp = \text{RM}(m-r-1,m)$ orthogonality, exact $d_{\min}$ (`4,4,8` on `w4,w8,w16`), 1..t recovery & `t+1` detection checks | Exact encode/decode and JSONL agreement across `w4`–`w128` |
 | **Fire Code (`(x^c+1)p(x)`)** (`src/fire_code_codec.py`) | Independent GF(2)[x] irreducibility of $p(x)$, order $e$ & $\gcd(c,e)=1$, `n <= c*e`, $(x+1) \mid g(x)$ ($d_{\min} \ge 4$), exhaustive span `1..b` burst recovery & `b+1` non-zero syndrome checks | Exact encode/decode and JSONL agreement across `w4`–`w128` |
-| **Shortened Cyclic (`cyclic_ecc`)** (`src/cyclic_codec.py`) | Independent GF(2)[x] division, $(x+1) \mid g(x)$ parity (`w8`, `w32..w128`), exhaustive distinct single/double syndrome cosets ($d_{\min}=3,4,6$ on `w4,w8,w16`; $\ge 6$ on `w32..w128`), `1..2`-bit recovery & `t+1` detection checks | Exact encode/decode and JSONL agreement across `w4`–`w128` (`83,472` total corpus cross-checks across all `90` datasets) |
+| **Shortened Cyclic (`cyclic_ecc`)** (`src/cyclic_codec.py`) | Independent GF(2)[x] division, $(x+1) \mid g(x)$ parity (`w8`, `w32..w128`), exhaustive distinct single/double syndrome cosets ($d_{\min}=3,4,6$ on `w4,w8,w16`; $\ge 6$ on `w32..w128`), `1..2`-bit recovery & `t+1` detection checks | Exact encode/decode and JSONL agreement across `w4`–`w128` |
+| **Convolutional (`convolutional_ecc`)** (`src/convolutional_codec.py`) | Independent GF(2)[D] polynomial convolution `(7,5)_8` ($\gcd=1$), global exact $d_{\min}=5$ (`w4,w8`) + impulse checks, & independent backward-traceback Viterbi oracle | Exact encode/decode, ML tie-breaking, and JSONL agreement across `w4`–`w128` (`89,401` total corpus cross-checks across all `96` datasets) |
 | **Parity, Hamming SEC, SECDED, Repetition** (`dataset/generate_vectors.py`) | Independent matrix $H \cdot c^T = 0 \pmod 2$, `d_min` (`w4`: SEC `3`, SECDED `4`), replica majority + tie check | `SECDED` leaves overall-parity-only flips (`pos == sec_width`) as `(det=0, cor=0)` in both Python and RTL |
 | **CRC-8** (`dataset/generate_vectors.py`, `src/crc_ecc.py`) | Pure $\mathbb{F}_2[x]$ residue $\sum d_i x^{7+8(w-i)} \bmod (x^8+x^2+x+1)$ + 100% of CRC JSONL records | Models an 8-shift-per-bit ("bit-as-byte") LFSR rather than 1-shift-per-bit CRC; period `127` of `0x107` causes a 2-bit collision `(bit 0, bit 127)` at `w=128` (`0x89`) |
 
@@ -357,9 +373,9 @@ Runner: `/usr/bin/python3 scripts/audit_raw_track.py` → [`results/raw_track_au
 ## Evidence Limits
 
 - Original LLM prompt/model provenance and historical pre-repair passing logs are not retained in this repository.
-- The retained pass logs and `scripts/validate_oracles.py` establish driver and independent reference agreement for the 14 repaired classes (within the documented SECDED overall-parity and bit-as-byte CRC-8 definitions); they do not constitute a formal equivalence proof.
+- The retained pass logs and `scripts/validate_oracles.py` establish driver and independent reference agreement for the 15 repaired classes (within the documented SECDED overall-parity and bit-as-byte CRC-8 definitions); they do not constitute a formal equivalence proof.
 - The checked Yosys artifacts in `results/` predate the May 31 `repaired_golden` RTL updates and establish generic cell counts only, not functional correctness, mapped area, timing, or power.
-- Non-golden root `verilogs/` triage (`/usr/bin/python3 scripts/triage_remaining_eccs.py` → [`results/remaining_ecc_triage.csv`](results/remaining_ecc_triage.csv)): out of the 19 previously unverified schemes, `golay_ecc`, `polar_ecc`, `turbo_ecc`, `ldpc_ecc`, `reed_muller_ecc`, `fire_code_ecc`, and `cyclic_ecc` have been repaired and promoted into `repaired_golden` above; the remaining 12 schemes in root `verilogs/` remain mocks, broken decoders/flags, or flawed wrappers over legacy SEC-only `hamming_secded_ecc.v`.
+- Non-golden root `verilogs/` triage (`/usr/bin/python3 scripts/triage_remaining_eccs.py` → [`results/remaining_ecc_triage.csv`](results/remaining_ecc_triage.csv)): out of the 19 previously unverified schemes, `golay_ecc`, `polar_ecc`, `turbo_ecc`, `ldpc_ecc`, `reed_muller_ecc`, `fire_code_ecc`, `cyclic_ecc`, and `convolutional_ecc` have been repaired and promoted into `repaired_golden` above; the remaining 11 schemes in root `verilogs/` remain mocks, broken decoders/flags, or flawed wrappers over legacy SEC-only `hamming_secded_ecc.v`.
 
 ---
 

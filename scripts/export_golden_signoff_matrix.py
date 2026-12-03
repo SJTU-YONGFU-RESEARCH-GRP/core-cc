@@ -157,6 +157,21 @@ def main() -> None:
             "Clean + isolation + 1-bit exhaust + CRV 2..5-bit (CRC-32C Castagnoli, t=2, d_min>=6)",
             f"generated/cyclic_ecc_w{w}.v")
 
+    for w in (4, 8):
+        add(rows, "Convolutional", w, f"core_cc_vectors_convolutional_w{w}_exhaust.jsonl",
+            "All clean + isolation + exhaustive 1/2/3-bit + 4-bit (Rate-1/2 K=3 (7,5)_8, d_min=5, t=2)"
+            if w == 8 else
+            "All clean + isolation + exhaustive 1/2/3-bit (Rate-1/2 K=3 (7,5)_8, d_min=5, t=2)",
+            f"generated/convolutional_ecc_w{w}.v")
+    for w in (16, 32):
+        add(rows, "Convolutional", w, f"core_cc_vectors_convolutional_w{w}_crv.jsonl",
+            "Clean + isolation + exhaustive 1/2-bit + CRV 3..5-bit (Rate-1/2 K=3 (7,5)_8, d_min=5, t=2)",
+            f"generated/convolutional_ecc_w{w}.v")
+    for w in (64, 128):
+        add(rows, "Convolutional", w, f"core_cc_vectors_convolutional_w{w}_crv.jsonl",
+            "Clean + isolation + 1-bit exhaust + CRV 2..5-bit (Rate-1/2 K=3 (7,5)_8, d_min=5, t=2)",
+            f"generated/convolutional_ecc_w{w}.v")
+
     unique = sum(
         r["vectors"] for r in rows
         if r["vectors"] is not None and r["module"] != "CRC (comb)"

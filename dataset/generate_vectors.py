@@ -1632,6 +1632,31 @@ class ECCDatasetGenerator:
     )
     return count
 
+  def generate_convolutional_vectors(self, width: int) -> int:
+    """Generate exhaustive (w4/w8) or CRV (w16..w128) Rate-1/2 K=3 (7,5)_8 Convolutional vectors."""
+    from convolutional_codec import ConvolutionalCodec  # noqa: E402
+
+    cfg_map = {
+        4: (None, 8, [(1, 16), (2, 4), (3, 2)], {}),
+        8: (None, 16, [(1, 8), (2, 4), (3, 1)], {4: 300}),
+        16: (100, 20, [(1, 2), (2, 1)], {3: 1000, 4: 400, 5: 300}),
+        32: (200, 30, [(1, 2), (2, 1)], {3: 1000, 4: 400, 5: 300}),
+        64: (300, 40, [(1, 1)], {2: 1500, 3: 800, 4: 400, 5: 300}),
+        128: (400, 50, [(1, 1)], {2: 2000, 3: 1000, 4: 400, 5: 300}),
+    }
+    if width not in cfg_map:
+      raise ValueError(f"Unsupported Convolutional width: {width}")
+
+    codec = ConvolutionalCodec.for_width(width)
+    count = self._emit_codec_corpus(
+        "convolutional_ecc", "Convolutional", width, codec, *cfg_map[width]
+    )
+    print(
+        f"[Convolutional w{width}] total {count} vectors "
+        f"(Rate-1/2 K=3 (7,5)_8, cw={codec.n}b, d_min={codec.d_min}, t={codec.t})"
+    )
+    return count
+
   def generate_bch_w32_crv(self, num_random_per_tier: int = 1000) -> None:
     """Backward-compatible wrapper."""
     self.generate_bch_large_crv(32, num_random_per_tier=num_random_per_tier)

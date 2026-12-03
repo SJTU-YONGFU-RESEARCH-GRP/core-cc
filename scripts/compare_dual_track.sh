@@ -116,6 +116,7 @@ for w in "${WIDTHS[@]}"; do
       run_gen_family "$track" TEST_FIRE_CODE fire_code_ecc "$w" exhaust fire_code
     fi
     run_gen_family "$track" TEST_CYCLIC cyclic_ecc "$w" exhaust cyclic
+    run_gen_family "$track" TEST_CONVOLUTIONAL convolutional_ecc "$w" exhaust convolutional
   done
   echo "---"
 done

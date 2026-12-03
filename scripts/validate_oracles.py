@@ -37,6 +37,7 @@ for p in (str(SRC_DIR), str(DATASET_DIR)):
         sys.path.insert(0, p)
 
 from bch_codec import BCH_CONFIGS, BCHCodec  # noqa: E402
+from convolutional_codec import CONV_G1, CONV_G2, ConvolutionalCodec  # noqa: E402
 from cyclic_codec import CYCLIC_SPECS, CyclicCodec  # noqa: E402
 from fire_code_codec import FIRE_SPECS, FireCodeCodec  # noqa: E402
 from generate_bch_verilog import get_bch_generator_poly  # noqa: E402
@@ -489,6 +490,7 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
     rm_cache = {w: ReedMullerCodec.for_width(w) for w in WIDTHS}
     fire_cache = {w: FireCodeCodec.for_width(w) for w in WIDTHS}
     cyclic_cache = {w: CyclicCodec.for_width(w) for w in WIDTHS}
+    conv_cache = {w: ConvolutionalCodec.for_width(w) for w in WIDTHS}
     ldpc_hmasks = {
         w: [sum(bit << c for c, bit in enumerate(row)) for row in ldpc_cache[w].H_base]
         for w in WIDTHS
@@ -739,6 +741,24 @@ def test_jsonl_corpus_spot_and_full_checks() -> None:
                     elif dw in (4, 8) or (idx % 10 == 0):
                         assert codec.decode(cw) == (exp_d, exp_det, exp_cor), (
                             f"Cyclic decode mismatch in {ds}:{idx+1}"
+                        )
+                        checked_records += 1
+
+                elif mod == "convolutional_ecc":
+                    codec = conv_cache[dw]
+                    # Check 100% of clean encodings via GF(2)[D] polynomial convolution (g1=7_8, g2=5_8)
+                    if exp_det == 0 and exp_cor == 0 and d == exp_d and "Isolation" not in r["test_case"]:
+                        p1 = gf2_poly_mul(d, CONV_G1)
+                        p2 = gf2_poly_mul(d, CONV_G2)
+                        poly_cw = 0
+                        for t in range(dw + 2):
+                            poly_cw |= ((p1 >> t) & 1) << (2 * t)
+                            poly_cw |= ((p2 >> t) & 1) << (2 * t + 1)
+                        assert cw == poly_cw == codec.encode(d), f"Conv clean encode mismatch in {ds}:{idx+1}"
+                        checked_records += 1
+                    elif dw in (4, 8) or (idx % 10 == 0):
+                        assert codec.decode(cw) == (exp_d, exp_det, exp_cor), (
+                            f"Conv decode mismatch in {ds}:{idx+1}"
                         )
                         checked_records += 1
 
@@ -1249,6 +1269,107 @@ def test_cyclic_against_independent_algebra() -> None:
                             assert syn_w not in s1_set and syn_w not in wt2_syns
 
 
+def test_convolutional_against_independent_trellis() -> None:
+    """Validate ConvolutionalCodec against GF(2)[D] polynomial convolution, d_min=5 proofs, & independent backward-traceback Viterbi."""
+    # Non-catastrophic algebra: gcd(1+D+D^2, 1+D^2) == 1 and g1=0b111 is irreducible over GF(2)
+    assert gf2_poly_gcd(CONV_G1, CONV_G2) == 1
+    assert gf2_poly_divmod(CONV_G1, 0b11)[1] != 0
+
+    def indep_encode_poly(msg: int, width: int) -> int:
+        p1 = gf2_poly_mul(msg, CONV_G1)
+        p2 = gf2_poly_mul(msg, CONV_G2)
+        cw = 0
+        for t in range(width + 2):
+            cw |= ((p1 >> t) & 1) << (2 * t)
+            cw |= ((p2 >> t) & 1) << (2 * t + 1)
+        return cw
+
+    def indep_viterbi_traceback(rx: int, width: int) -> Tuple[int, int, int]:
+        steps = width + 2
+        inf = 2 * steps + 10
+        pm = [[inf] * 4 for _ in range(steps + 1)]
+        back = [[0] * 4 for _ in range(steps)]
+        pm[0][0] = 0
+        for t in range(steps):
+            rx_o1 = (rx >> (2 * t)) & 1
+            rx_o2 = (rx >> (2 * t + 1)) & 1
+            tail = t >= width
+            for s_nxt in range(4):
+                b = s_nxt & 1
+                if tail and b == 1:
+                    continue
+                p0 = s_nxt >> 1
+                p1 = p0 | 2
+                # Compute branch Hamming distances independently via reg3 parity
+                r0 = (p0 << 1) | b
+                d0 = (popcount(r0 & CONV_G1) % 2 != rx_o1) + (popcount(r0 & CONV_G2) % 2 != rx_o2)
+                r1 = (p1 << 1) | b
+                d1 = (popcount(r1 & CONV_G1) % 2 != rx_o1) + (popcount(r1 & CONV_G2) % 2 != rx_o2)
+                c0 = pm[t][p0] + d0
+                c1 = pm[t][p1] + d1
+                if c0 <= c1:
+                    pm[t + 1][s_nxt] = c0
+                    back[t][s_nxt] = p0
+                else:
+                    pm[t + 1][s_nxt] = c1
+                    back[t][s_nxt] = p1
+        dist = pm[steps][0]
+        st = 0
+        data_out = 0
+        for t in range(steps - 1, -1, -1):
+            b = st & 1
+            if t < width and b:
+                data_out |= 1 << t
+            st = back[t][st]
+        return data_out, int(dist != 0), int(1 <= dist <= 2)
+
+    rng = random.Random(9009)
+    for w in WIDTHS:
+        codec = ConvolutionalCodec.for_width(w)
+        n = 2 * (w + 2)
+        mask = (1 << w) - 1
+        assert codec.n == n and codec.d_min == 5 and codec.t == 2
+
+        # Exhaustive global d_min=5 proof for w4 & w8
+        if w <= 8:
+            min_wt = n + 1
+            for m in range(1, 1 << w):
+                cw = indep_encode_poly(m, w)
+                assert cw == codec.encode(m)
+                min_wt = min(min_wt, popcount(cw))
+            assert min_wt == 5
+        else:
+            for bit in range(w):
+                assert popcount(indep_encode_poly(1 << bit, w)) == 5
+
+        a = rng.getrandbits(w) & mask
+        b = rng.getrandbits(w) & mask
+        cw_a = codec.encode(a)
+        cw_b = codec.encode(b)
+        assert cw_a == indep_encode_poly(a, w)
+        assert codec.encode(a ^ b) == (cw_a ^ cw_b)
+        assert codec.decode(cw_a) == indep_viterbi_traceback(cw_a, w) == (a, 0, 0)
+
+        # Exhaustive 1-bit recovery + independent trellis agreement
+        for pos in range(n):
+            rx = cw_a ^ (1 << pos)
+            assert codec.decode(rx) == indep_viterbi_traceback(rx, w) == (a, 1, 1)
+
+        # Exhaustive 2-bit recovery for w4..w32; sampled for w64..w128
+        pairs = list(combinations(range(n), 2))
+        check_pairs = pairs if w <= 32 else rng.sample(pairs, 1500)
+        for i, j in check_pairs:
+            rx = cw_a ^ (1 << i) ^ (1 << j)
+            assert codec.decode(rx) == indep_viterbi_traceback(rx, w) == (a, 1, 1)
+
+        # Multi-bit random errors (wt 3..5): verify exact tie-break & ML path agreement with independent Viterbi
+        for wt in (3, 4, 5):
+            for _ in range(100):
+                err = sum(1 << p for p in rng.sample(range(n), wt))
+                rx = cw_a ^ err
+                assert codec.decode(rx) == indep_viterbi_traceback(rx, w)
+
+
 def main() -> None:
     t0 = time.time()
     test_rs_against_reedsolo()
@@ -1269,6 +1390,8 @@ def main() -> None:
     print("[PASS] Fire Code oracle validated against GF(2)[x] (x^c+1)p(x), period gcd, d_min>=4, & burst bounds (w4..w128)")
     test_cyclic_against_independent_algebra()
     print("[PASS] Cyclic oracle validated against GF(2)[x] CRC-8/16-T10-DIF/32C, d_min>=6, & 1..2-bit DEC (w4..w128)")
+    test_convolutional_against_independent_trellis()
+    print("[PASS] Convolutional oracle validated against GF(2)[D] convolution (7,5)_8, d_min=5, & backward-traceback Viterbi (w4..w128)")
     test_classic_oracles_against_linear_algebra()
     print("[PASS] Classic oracles (Parity, Hamming SEC, SECDED, CRC-8, Repetition) validated (w4..w128)")
     test_jsonl_corpus_spot_and_full_checks()

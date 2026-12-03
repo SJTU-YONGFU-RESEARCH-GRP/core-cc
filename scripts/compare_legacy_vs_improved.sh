@@ -240,4 +240,23 @@ if [[ -f "$CYCLIC_DS" ]]; then
   echo
 fi
 
+CONV_DS="$ROOT/dataset/core_cc_vectors_convolutional_w${WIDTH}_$([[ ${WIDTH} -le 8 ]] && echo exhaust || echo crv).jsonl"
+if [[ -f "$CONV_DS" ]]; then
+  echo "## Convolutional Code (Rate-1/2 K=3 (7,5)_8 Viterbi)"
+  if [[ -f "$ROOT/verilogs/convolutional_ecc.v" ]]; then
+    echo "[1] Universal driver + root parametric (expected FAIL: broken flag semantics / reverse lookup):"
+    local_obj="obj_dir_univ_root_convolutional_w${WIDTH}"
+    local_bin="univ_root_convolutional_w${WIDTH}"
+    verilator -Wno-EOFNEWLINE -Wno-WIDTH -Wno-CMPCONST -Wno-SELRANGE --cc --exe --build -j 0 \
+      "$ROOT/verilogs/convolutional_ecc.v" "$TB/universal_driver.cpp" \
+      -CFLAGS "-I${TB} -DTEST_CONVOLUTIONAL -DCONVOLUTIONAL_USE_WRAPPER -DDATA_WIDTH=${WIDTH}" \
+      -GDATA_WIDTH="${WIDTH}" -I"${TB}" --Mdir "${TB}/${local_obj}" -o "$local_bin" >/dev/null 2>&1 || true
+    CORE_CC_DATASET="$CONV_DS" "${TB}/${local_obj}/${local_bin}" 2>&1 | grep -E 'Results:|RESULT:' | sed 's/^/  /' || true
+  fi
+  echo "[2] Universal driver + golden repaired w${WIDTH}:"
+  run_univ_ds repaired_golden TEST_CONVOLUTIONAL "convolutional_ecc_w${WIDTH}" "$CONV_DS" "-Wno-EOFNEWLINE" \
+    "$GOLD/generated/convolutional_ecc_w${WIDTH}.v"
+  echo
+fi
+
 echo "Done."

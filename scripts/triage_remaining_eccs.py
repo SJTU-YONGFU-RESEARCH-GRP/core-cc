@@ -13,10 +13,10 @@ up on exit, then runs deterministic functional probes via a C++ harness:
   - Width scaling smoke check (4, 8, 16, 32, 64, 128)
 
 Each row also cross-references live promotion status in
-verilogs/repaired_golden/ and results/golden_signoff_matrix.csv (7 of the 19
+verilogs/repaired_golden/ and results/golden_signoff_matrix.csv (8 of the 19
 families—golay_ecc, polar_ecc, turbo_ecc, ldpc_ecc, reed_muller_ecc,
-fire_code_ecc, and cyclic_ecc—have been repaired and promoted to golden,
-leaving 12 unpromoted families in root verilogs/).
+fire_code_ecc, cyclic_ecc, and convolutional_ecc—have been repaired and
+promoted to golden, leaving 11 unpromoted families in root verilogs/).
 
 Outputs results/remaining_ecc_triage.csv and prints a compact summary table.
 """
@@ -188,6 +188,12 @@ PROMOTED_GOLDEN_SPEC: Dict[str, Tuple[str, str, str, str]] = {
         "verilogs/repaired_golden/cyclic_ecc.v",
         "testbenches/run_univ_cyclic_all.sh",
         "Shortened Cyclic Meggitt (t=1..2, d_min>=3..6)",
+    ),
+    "convolutional_ecc": (
+        "Convolutional",
+        "verilogs/repaired_golden/convolutional_ecc.v",
+        "testbenches/run_univ_convolutional_all.sh",
+        "Rate-1/2 K=3 (7,5)_8 Viterbi (d_min=5, t=2)",
     ),
 }
 
